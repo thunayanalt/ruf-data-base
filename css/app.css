@@ -2475,3 +2475,19 @@
   .c-row input { padding: 0 8px; }
   .c-row { grid-template-columns: .9fr 1.1fr 1.3fr 1.2fr 24px; }
 }
+
+/* ---- v2026.12.23: cost, profit and margin on every quotation line (team only) ---- */
+.q-cost { border-bottom: 1px solid var(--border); background: var(--bg); padding: 0 12px; }
+.q-cost:last-child { border-bottom: none; }
+.qc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; min-height: 36px; font-size: 12.5px; color: var(--muted); }
+.qc-bar b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.qc-tog { cursor: pointer; margin-right: auto; padding: 8px 0; user-select: none; }
+.qc-tog:hover { color: var(--ink); }
+.qc-arrow { display: inline-block; width: 12px; }
+.qc-m { display: inline-flex; align-items: center; gap: 5px; }
+.qc-mi { width: 46px; height: 28px; text-align: right; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-family: var(--font); font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.qc-mi:focus { outline: none; border-color: var(--ink); }
+.qc-rows { padding: 4px 0 10px; }
+.qc-rows .c-row:first-of-type { border-top: none; }
+.qc-rows .q-add { padding: 6px 0 0; }
+@media (max-width: 768px) { .q-cost { padding: 0 10px; } .qc-bar { min-height: 40px; } .qc-mi { height: 34px; width: 52px; font-size: 16px; } .qc-tog { width: 100%; padding: 10px 0 2px; } .qc-fig { padding-bottom: 8px; } }
