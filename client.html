@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F4EF">
-<link rel="stylesheet" href="css/app.css?v=2026.12.23">
+<link rel="stylesheet" href="css/app.css?v=2026.12.24">
 <style>
   body { display: block; background: var(--bg); }
   .cp { max-width: 860px; margin: 0 auto; padding: 22px 18px 70px; }
@@ -186,7 +186,8 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="js/config.js?v=2026.12.23"></script>
+  <script src="js/config.js?v=2026.12.24"></script>
+  <script src="js/docs.js?v=2026.12.24"></script>
   <script>
   (() => {
     const CFG = window.RUF_CONFIG; firebase.initializeApp(CFG.firebase); const db = firebase.firestore();
@@ -238,7 +239,7 @@
     }
 
     // where each kind of update points to on this page
-    const TARGET = { approval: 'todo', todo: 'todo', approved: 'approved', stage: 'timeline', file: 'files', info: null };
+    const TARGET = { approval: 'todo', todo: 'todo', approved: 'approved', stage: 'timeline', file: 'files', invoice: 'invoice', info: null };
     function notifications(ctx) {
       const items = [];
       // things to do first — these stay at the top until they're done
@@ -291,7 +292,7 @@
 
       // which sections exist on this page (notifications only link to sections that are there)
       const hasApproved = !!(elevApproved.length || (c && c.teamConfirmedAt) || (q && q.status === 'accepted') || crs.length);
-      const has = { todo: true, timeline: true, approved: hasApproved, files: !!other.length };
+      const has = { todo: true, timeline: true, approved: hasApproved, files: !!other.length, invoice: !!P.invoice };
 
       // 1 · notifications (things to do first, then what's happened) — one line each, tap to jump
       h += notifications({ elevPending, clOpen, c, qOpen, q, has });
@@ -342,12 +343,29 @@
         h += '</div>';
       }
 
+      // invoice & payments (only after the team sends the final invoice)
+      if (P.invoice) {
+        const iv = P.invoice, pay = iv.pay, sl = { unpaid: ['empty', 'Unpaid'], partial: ['wait', 'Partially paid'], paid: ['filled', 'Fully paid'] }[pay.status] || ['wait', ''];
+        h += '<div class="cp-card" id="invoice"><div class="cp-card-head"><div><div class="cp-title-sm">Invoice</div><div class="cp-h">Payments</div></div><span class="cl-pill ' + sl[0] + '">' + sl[1] + '</span></div>' +
+          '<div class="cp-sub" style="margin-bottom:10px;">Invoice ' + esc(iv.invoice.number) + ' · ' + fmt(iv.invoice.date) + '</div>' +
+          '<div class="np-summary-card"><div class="np-sum-row" style="border-top:none;"><span>Contract total</span><span>' + kwd(pay.total) + '</span></div><div class="np-sum-row"><span>Paid</span><span>' + kwd(pay.paid) + '</span></div><div class="np-sum-row q-total"><span>Remaining</span><span>' + kwd(pay.remaining) + '</span></div></div>' +
+          '<div class="pay-bar"><i style="width:' + Math.round(pay.pct) + '%"></i></div>' +
+          ((iv.payments || []).length ? '<div class="cp-title-sm" style="margin-top:16px;margin-bottom:2px;">Payments received</div>' + iv.payments.map((x, i) => '<div class="pay-line"><div>' + esc(x.note || (i === 0 ? 'Deposit' : 'Payment ' + (i + 1))) + '<div class="cp-sub" style="font-size:12px;">' + fmt(x.date) + (x.method ? ' · ' + esc(x.method) : '') + '</div></div><b>' + kwd(x.amount) + '</b></div>').join('') : '') +
+          '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;"><button class="btn-secondary" onclick="openDoc(\'statement\')">Payment statement</button><button class="btn-primary" onclick="openDoc(\'invoice\')">View invoice</button></div></div>';
+      }
+
       // other shared files
       if (other.length) h += '<div class="cp-card" id="files"><div class="cp-card-head"><div><div class="cp-title-sm">Files</div><div class="cp-h">Shared with you</div></div></div>' + other.map(f => fileRow(f, false)).join('') + '</div>';
 
       h += '<div class="cp-foot"><img src="logo-wordmark.png" alt="RUF"/>Questions? Reply to us on WhatsApp — this page updates as your project moves along.</div>';
       $('cp').innerHTML = h;
     }
+
+    window.openDoc = kind => {
+      if (!P || !P.invoice) return;
+      const d = Object.assign({}, P.invoice, { today: new Date().toISOString().slice(0, 10) });
+      if (!RUFDocs.open(kind === 'invoice' ? RUFDocs.invoice(d) : RUFDocs.statement(d))) toast('Please allow pop-ups to open the document');
+    };
 
     function quoteTable(q, t) {
       return '<div class="q-table"><div class="q-thead" style="grid-template-columns:1fr 60px 70px 110px;"><div>Description</div><div style="text-align:right">Qty</div><div>Unit</div><div style="text-align:right">Total</div></div>' + q.items.map(it => '<div class="q-row" style="grid-template-columns:1fr 60px 70px 110px;padding:10px 12px;"><div style="font-size:13px;">' + esc(it.desc) + '</div><div style="text-align:right;font-size:13px;">' + esc(it.qty) + '</div><div style="font-size:13px;">' + esc(it.unit) + '</div><div class="q-line-total">' + kwd((parseFloat(it.qty)||0)*(parseFloat(it.price)||0)) + '</div></div>').join('') + '</div>' +
