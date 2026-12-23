@@ -39,7 +39,7 @@
       }).catch(e => A.dlog('detail', 'background refresh failed ' + (e.code || e.message)));
     }
     if (!current()) return;
-    if (sub === 'files') { D.folder = null; D.file = null; }   // the Files tab always opens at the top level
+    if (sub === 'files') { D.folder = null; D.file = null; landOnFile(); }   // the Files tab opens at the top level (or on the file a notification points to)
     D.tab = sub || 'files';
     if ((D.tab === 'quote' || D.tab === 'settings') && !A.canSeeAll()) D.tab = 'files';
     $('view').innerHTML = renderDetail();
@@ -104,7 +104,7 @@
   const hasUnread = x => !!(x.lastCommentAt && x.lastCommentBy !== S.me.email && (!(x.seen && x.seen[seenKey(S.me.email)]) || x.seen[seenKey(S.me.email)] < x.lastCommentAt));
   const COMMENT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.5-4.5A8 8 0 1 1 21 12z"/></svg>';
   function commentBadge(x) {
-    const n = commentsOf(x).length; if (!n) return '';
+    const n = commentsOf(x).filter(c => !c.sys).length; if (!n) return '';
     const unread = hasUnread(x);
     return '<span class="fc-badge' + (unread ? ' new' : '') + '" title="' + n + (n === 1 ? ' comment' : ' comments') + (unread ? ' · new' : '') + '">' + COMMENT_ICON + n + '</span>';
   }
@@ -130,10 +130,10 @@
   const FOLDER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>';
   function folderCard(p, f, sub) {
     const files = filesDeep(p, f.id), kids = childrenOf(p, f.id).length;
-    const waiting = files.filter(x => x.status === 'awaiting').length;
+    const waiting = files.filter(x => x.shared && x.status === 'awaiting').length, need = files.filter(canApprove).length;
     const unread = files.filter(hasUnread).length;
     return '<div class="folder-card' + (sub ? ' sub' : '') + '" onclick="app.V.openFolder(\'' + f.id + '\')"><div class="folder-icon">' + FOLDER_ICON + '</div>' +
-      '<div class="folder-name">' + esc(f.name) + '</div><div class="folder-count">' + files.length + (files.length === 1 ? ' file' : ' files') + (kids ? ' · ' + kids + (kids === 1 ? ' folder' : ' folders') : '') + (waiting ? ' · ' + waiting + ' awaiting client' : '') + (unread ? ' · <span class="fc-new">' + unread + (unread === 1 ? ' new comment' : ' new comments') + '</span>' : '') + '</div></div>';
+      '<div class="folder-name">' + esc(f.name) + '</div><div class="folder-count">' + files.length + (files.length === 1 ? ' file' : ' files') + (kids ? ' · ' + kids + (kids === 1 ? ' folder' : ' folders') : '') + (need ? ' · <span class="fc-new">' + need + (need === 1 ? ' needs' : ' need') + ' your approval</span>' : '') + (waiting ? ' · ' + waiting + ' with client' : '') + (unread ? ' · <span class="fc-new">' + unread + (unread === 1 ? ' new comment' : ' new comments') + '</span>' : '') + '</div></div>';
   }
   function newFolderForm(parentId) {        // "+ New folder" card that turns into a name box
     const sub = !!parentId, quick = sub ? ['Bedroom', 'Kitchen', 'Living room', 'Revisions'] : ['Site photos', 'Material samples', 'Client documents', 'Installation photos'];
@@ -173,10 +173,10 @@
     if (!files.length) html += '<div class="folder-empty" style="margin-top:14px;">No files ' + (kids.length ? 'in this folder itself' : 'yet') + '.' + (edit ? ' Upload the first one.' : '') + '</div>';
     else html += '<div class="file-grid" style="margin-top:14px;">' + files.map(x => {
       const img = isImage(x), vid = isVideo(x);
-      const st = x.status === 'approved' ? 'Approved' : x.status === 'awaiting' ? 'Awaiting client' : x.status === 'declined' ? 'Declined' : '';
-      return '<div class="file-card clickable" onclick="app.V.openFile(\'' + x.id + '\')"><div class="file-thumb' + (x.status === 'awaiting' ? ' wait' : '') + (vid ? ' video' : '') + '">' + (img ? '<img src="' + attr(x.thumbUrl || x.url) + '" alt="" loading="lazy" decoding="async" data-file="' + x.id + '"/>' : (vid ? PLAY_ICON : '') + esc((x.name || '').split('.').pop().toUpperCase())) + commentBadge(x) + '</div>' +
-        '<div class="file-name"><span class="fname">' + esc(x.name) + '</span><br><span class="small">' + A.firstName(x.uploadedBy) + ' · ' + A.ago(x.uploadedAt) + '</span>' +
-        ((x.shared || st) ? '<div class="fc-chips">' + (x.shared ? '<span class="fc-chip pub">Published to client</span>' : '') + (st ? '<span class="fc-chip ' + (x.status || '') + '">' + st + '</span>' : '') + '</div>' : '') + '</div></div>';
+      const chip = chipOf(x);
+      return '<div class="file-card clickable" onclick="app.V.openFile(\'' + x.id + '\')"><div class="file-thumb' + (chip && chip[0] === 'need' ? ' wait' : '') + (vid ? ' video' : '') + '">' + (img ? '<img src="' + attr(x.thumbUrl || x.url) + '" alt="" loading="lazy" decoding="async" data-file="' + x.id + '"/>' : (vid ? PLAY_ICON : DOC_ICON)) + commentBadge(x) + '</div>' +
+        ((title(x) || chip) ? '<div class="file-name">' + (title(x) ? '<span class="fname">' + esc(title(x)) + '</span>' : '') +
+        (chip ? '<div class="fc-chips"><span class="fc-chip ' + chip[0] + '">' + chip[1] + '</span></div>' : '') + '</div>' : '') + '</div>';
     }).join('') + '</div>';
     if (edit) setTimeout(() => backfillThumbs(files), 400);   // older pictures get a small thumbnail made in the background
     return html;
@@ -250,32 +250,165 @@
     A.dlog('video', 'cannot play ' + (el.currentSrc || el.src || '').split('?')[0].split('/').pop() + ' · code ' + (el.error && el.error.code));
   }
 
+
+  // ---- titles: only what the team typed — the saved file name and its format are never shown ----
+  const title = x => (x && x.title) || '';
+  const kindOf = x => rootOf(project(), x.folderId) === '2d' ? 'drawing' : isVideo(x) ? 'video' : isImage(x) ? 'picture' : 'file';
+  const nm = x => title(x) || ('a ' + kindOf(x));          // for sentences: "Fahad approved a picture"
+  const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const DOC_ICON = '<svg class="doc-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+  function renameModal(id) {
+    const x = D.files.find(f => f.id === id); if (!x) return;
+    A.openModal('<div class="drawer-head"><div class="member-name">Title</div></div><div class="drawer-body"><div class="fld"><label>Title</label><input type="text" id="rnTitle" maxlength="60" value="' + attr(title(x)) + '" onkeydown="if(event.key===\'Enter\'){app.V.renameFile(\'' + id + '\');}"/></div><div class="fld-hint">Optional. Keep it short — the client sees it too. Leave it empty for no title.</div></div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-primary" onclick="app.V.renameFile(\'' + id + '\')">Save</button></div>');
+    setTimeout(() => { const el = $('rnTitle'); if (el) { el.focus(); el.select(); } }, 80);
+  }
+  function renameFile(id) {
+    const x = D.files.find(f => f.id === id), p = project(), t = ($('rnTitle').value || '').trim().slice(0, 60); if (!x) return;
+    x.title = t; A.closeModal(); refresh();
+    A.bg(fileRef(p, id).update({ title: t }), 'title'); if (x.shared) syncPortal(p);
+  }
+
+  // ---- team approval before a file goes to the client: ask someone above you → they approve → you publish ----
+  const RANK = { worker: 1, manager: 2, admin: 3 };
+  const rankOf = email => { const m = S.members.find(z => z.email === email); return m ? (RANK[m.role] || 1) : 1; };
+  const myRank = () => RANK[S.me.role] || 1;
+  const fileRef = (p, id) => A.col('projects').doc(p.id).collection('files').doc(id);
+  const canApprove = x => !!(x.review && x.review.state === 'pending' && x.review.askedBy !== S.me.email && myRank() > rankOf(x.review.askedBy));
+  function approversFor(p) {               // the nearest level above me: my managers on this project, else any manager, else the owner
+    const act = S.members.filter(m => m.active !== false && m.email !== S.me.email);
+    if (myRank() < 2) { const mg = act.filter(m => m.role === 'manager'), on = mg.filter(m => (p.assigned || []).includes(m.email)); if (on.length) return on; if (mg.length) return mg; }
+    return myRank() < 3 ? act.filter(m => m.role === 'admin') : [];
+  }
+  const names = emails => (emails || []).map(e => A.firstName(e)).join(' or ');
+  function sysNote(x, text) {               // approvals appear in the same thread as the comments
+    const c = { id: 'c' + A.uid(), by: S.me.email, at: A.nowISO(), text, sys: true };
+    x.comments = commentsOf(x).concat([c]);
+    return firebase.firestore.FieldValue.arrayUnion(c);
+  }
+  function setReview(x, p, review, note, what) {
+    x.review = review; const add = sysNote(x, note); refresh();
+    A.bg(fileRef(p, x.id).update({ review, comments: add }), what);
+  }
+  function askApproval(id) {
+    const x = D.files.find(f => f.id === id), p = project(); if (!x) return;
+    const to = approversFor(p).map(m => m.email);
+    if (!to.length) { A.toast('Nobody above you to ask — you can publish it yourself'); return; }
+    setReview(x, p, { state: 'pending', askedBy: S.me.email, askedAt: A.nowISO(), to }, 'Asked ' + names(to) + ' to approve', 'approval request');
+    A.notify(to, A.firstName(S.me.email) + ' asks you to approve ' + nm(x) + ' — ' + p.client, p.id, 'approval-ask', { fileId: x.id, fileTitle: nm(x), askedBy: S.me.email });
+    A.toast('Sent to ' + names(to));
+  }
+  function cancelAsk(id) {
+    const x = D.files.find(f => f.id === id), p = project(); if (!x || !x.review) return;
+    setReview(x, p, null, 'Cancelled the approval request', 'approval request');
+  }
+  function clearMyAsks(fileId) {            // the request is handled — take it off my notifications
+    S.notifs.filter(n => n.fileId === fileId && n.type === 'approval-ask' && !n.read).forEach(n => { n.read = true; A.bg(A.col('notifications').doc(n.id).update({ read: true }), 'notification'); });
+    A.updateBadge();
+  }
+  function approveFile(id) {
+    const x = D.files.find(f => f.id === id), p = project(); if (!x || !canApprove(x)) return;
+    const r = x.review;
+    setReview(x, p, Object.assign({}, r, { state: 'approved', by: S.me.email, at: A.nowISO(), note: '' }), 'Approved', 'approval');
+    A.notify([r.askedBy], A.firstName(S.me.email) + ' approved ' + nm(x) + ' — you can publish it to the client', p.id, 'approval-done', { fileId: x.id });
+    clearMyAsks(id); A.toast('Approved — ' + A.firstName(r.askedBy) + ' has been told');
+  }
+  function changesModal(id) {
+    const x = D.files.find(f => f.id === id); if (!x || !canApprove(x)) return;
+    A.openModal('<div class="drawer-head"><div class="member-name">Ask for changes</div></div><div class="drawer-body"><div class="fld"><label>What should change?</label><textarea id="rvNote" rows="3" placeholder="e.g. Make the wood tone darker"></textarea></div></div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-primary" onclick="app.V.askChanges(\'' + id + '\')">Send</button></div>');
+    setTimeout(() => { const el = $('rvNote'); if (el) el.focus(); }, 80);
+  }
+  function askChanges(id) {
+    const x = D.files.find(f => f.id === id), p = project(); if (!x || !canApprove(x)) return;
+    const note = ($('rvNote').value || '').trim().slice(0, 500), r = x.review; A.closeModal();
+    setReview(x, p, Object.assign({}, r, { state: 'changes', by: S.me.email, at: A.nowISO(), note }), 'Asked for changes' + (note ? ': ' + note : ''), 'approval');
+    A.notify([r.askedBy], A.firstName(S.me.email) + ' asked for changes on ' + nm(x) + (note ? ': ' + note : ''), p.id, 'approval-done', { fileId: x.id });
+    clearMyAsks(id);
+  }
+  // one chip per file: where it stands right now
+  function chipOf(x) {
+    if (x.shared) return x.status === 'approved' ? ['approved', 'Client approved'] : x.status === 'declined' ? ['declined', 'Client asked for changes'] : ['pub', 'With client'];
+    const r = x.review; if (!r) return null;
+    if (r.state === 'pending') return canApprove(x) ? ['need', 'Needs your approval'] : ['awaiting', 'Waiting for approval'];
+    if (r.state === 'approved') return ['approved', 'Approved · ready to send'];
+    if (r.state === 'changes') return ['declined', 'Changes asked'];
+    return null;
+  }
+  function statusBlock(x, edit, isElev, st) {
+    const r = x.review, id = "'" + x.id + "'"; let line, btns = '';
+    const pub = cls => '<button class="' + cls + '" onclick="app.V.publishFile(' + id + ', true)">Publish to client</button>';
+    if (x.shared) {
+      line = '<b>Published</b> — the client can see it.' + (st ? '<br><span class="small">' + st + '</span>' : '');
+      if (edit) btns = '<button class="btn-secondary" onclick="app.V.publishFile(' + id + ', false)">Unpublish</button>';
+    } else if (r && r.state === 'pending') {
+      const mine = canApprove(x);
+      line = mine ? '<b>' + esc(A.firstName(r.askedBy)) + ' asks for your approval</b>' : '<b>Waiting for approval</b> — ' + esc(names(r.to)) + ' · ' + A.ago(r.askedAt);
+      if (mine) btns = '<button class="btn-primary" onclick="app.V.approveFile(' + id + ')">Approve</button><button class="btn-secondary" onclick="app.V.changesModal(' + id + ')">Ask for changes</button>';
+      else if (edit) btns = (r.askedBy === S.me.email ? '<button class="btn-secondary" onclick="app.V.cancelAsk(' + id + ')">Cancel request</button>' : '') + pub('btn-secondary');
+    } else if (r && r.state === 'approved') {
+      line = '<b>Approved by ' + esc(A.firstName(r.by)) + '</b> · ' + A.ago(r.at) + ' — ready for the client.';
+      if (edit) btns = pub('btn-primary');
+    } else if (r && r.state === 'changes') {
+      line = '<b>' + esc(A.firstName(r.by)) + ' asked for changes</b>' + (r.note ? ' — ' + esc(r.note) : '');
+      if (edit) btns = '<button class="btn-primary" onclick="app.V.askApproval(' + id + ')">Ask again</button>' + pub('btn-secondary');
+    } else {
+      line = '<b>Not published</b> — only the team sees it.' + (st ? '<br><span class="small">' + st + '</span>' : '');
+      const canAsk = edit && approversFor(project()).length > 0;
+      if (edit) btns = canAsk ? '<button class="btn-primary" onclick="app.V.askApproval(' + id + ')">Ask for approval</button>' + pub('btn-secondary') : pub('btn-primary');
+    }
+    if (edit && isElev && A.canSeeAll()) btns += '<button class="mini' + (x.status === 'approved' ? ' on' : '') + '" onclick="app.V.setFileStatus(' + id + ',\'approved\')" title="Use when the client approved outside the portal">Client approved</button>';
+    const tone = x.shared ? ' on' : r && r.state === 'pending' && canApprove(x) ? ' need' : r && r.state === 'approved' ? ' ok' : '';
+    return '<div class="fv-pub' + tone + '"><div class="fv-pub-text">' + line + '</div>' + (btns ? '<div class="fv-pub-actions">' + btns + '</div>' : '') + '</div>';
+  }
+  // open a file straight from a notification
+  let wantFile = null;
+  function gotoFile(pid, fid) {
+    wantFile = fid; const h = '#/project/' + pid + '/files';
+    if (location.hash === h) { landOnFile(); refresh(); } else location.hash = h;
+  }
+  function landOnFile() { const x = wantFile && D.files.find(f => f.id === wantFile); wantFile = null; if (x) { D.folder = x.folderId; D.file = x.id; } }
+  // approve from the dashboard notification without opening the project
+  async function approveFromNotif(nid) {
+    const n = S.notifs.find(z => z.id === nid); if (!n || !n.fileId) return;
+    const ref = A.col('projects').doc(n.projectId).collection('files').doc(n.fileId);
+    try {
+      const snap = await ref.get(); const f = snap.exists ? snap.data() : null;
+      if (!f || !f.review || f.review.state !== 'pending') { A.toast('Already handled'); }
+      else {
+        const review = Object.assign({}, f.review, { state: 'approved', by: S.me.email, at: A.nowISO(), note: '' });
+        const c = { id: 'c' + A.uid(), by: S.me.email, at: A.nowISO(), text: 'Approved', sys: true };
+        await ref.update({ review, comments: firebase.firestore.FieldValue.arrayUnion(c) });
+        const loc = D.project && D.project.id === n.projectId && D.files.find(z => z.id === n.fileId); if (loc) { loc.review = review; loc.comments = commentsOf(loc).concat([c]); }
+        A.notify([f.review.askedBy], A.firstName(S.me.email) + ' approved ' + (n.fileTitle || f.title || 'your file') + ' — you can publish it to the client', n.projectId, 'approval-done', { fileId: n.fileId });
+        A.toast('Approved — ' + A.firstName(f.review.askedBy) + ' has been told');
+      }
+      await A.markRead(nid);
+    } catch (e) { A.toast('Could not approve — open the file and try again'); A.dlog('approval', e.code || e.message); }
+  }
+
   // ---- file viewer: preview + client publishing + comments ----
   function fileView(id, edit) {
     const p = project(), x = D.files.find(f => f.id === id);
     if (!x) { D.file = null; return D.folder ? folderView(D.folder, edit) : tabFiles(); }
     const f = folderById(p, x.folderId) || { name: 'Files' };
     const isElev = inElev(x), img = isImage(x), vid = isVideo(x), list = commentsOf(x);
-    const st = x.status === 'approved' ? 'Approved by the client' : x.status === 'awaiting' ? 'Awaiting client approval' : x.status === 'declined' ? 'Declined by the client' : '';
+    const st = x.status === 'approved' ? 'Approved by the client' : x.status === 'declined' ? 'The client asked for changes' : (x.status === 'awaiting' && x.shared) ? 'Waiting for the client to approve' : '';
     const preview = img ? '<a href="' + attr(x.url) + '" target="_blank" rel="noopener"><img src="' + attr(x.thumbUrl || x.url) + '"' + (x.thumbUrl ? ' data-full="' + attr(x.url) + '" onload="app.V.fvUpgrade(this)"' : '') + ' alt="" decoding="async"/></a>'
       : vid ? '<div class="fv-video-wrap"><video class="fv-video" controls playsinline preload="metadata" src="' + attr(x.url) + '" onerror="app.V.videoFailed(this)"></video>' +
-          '<div class="fv-video-fallback hidden"><div class="fv-ext">' + esc((x.name || '').split('.').pop().toUpperCase()) + '</div><div class="small" style="max-width:360px;line-height:1.5;">This browser can\'t play this video format (iPhone HEVC videos play on Safari and most phones, but not on every PC).</div><a class="btn-secondary" href="' + attr(x.url) + '" target="_blank" rel="noopener">Open file</a></div>' +
+          '<div class="fv-video-fallback hidden"><div class="fv-ext">' + PLAY_ICON + '</div><div class="small" style="max-width:360px;line-height:1.5;">This browser can\'t play this video format (iPhone HEVC videos play on Safari and most phones, but not on every PC).</div><a class="btn-secondary" href="' + attr(x.url) + '" target="_blank" rel="noopener">Open file</a></div>' +
           '<div class="fv-video-foot"><a class="link" href="' + attr(x.url) + '" target="_blank" rel="noopener">Open in new tab</a></div></div>'
-      : '<div class="fv-filetype"><div class="fv-ext">' + esc((x.name || '').split('.').pop().toUpperCase()) + '</div><a class="btn-secondary" href="' + attr(x.url) + '" target="_blank" rel="noopener">Open file</a></div>';
+      : '<div class="fv-filetype"><div class="fv-ext">' + DOC_ICON + '</div><a class="btn-secondary" href="' + attr(x.url) + '" target="_blank" rel="noopener">Open file</a></div>';
     let html = '<div class="detail-back" onclick="app.V.closeFile()">&larr; ' + esc(pathLabel(p, x.folderId) || f.name) + '</div>' +
       '<div class="fv">' +
         '<div class="fv-preview' + (vid ? ' is-video' : '') + '">' + preview + '</div>' +
         '<div class="fv-side">' +
-          '<div class="fv-title">' + esc(x.name) + '</div>' +
-          '<div class="small">Uploaded by ' + esc(A.memberName(x.uploadedBy)) + ' · ' + A.ago(x.uploadedAt) + (x.size ? ' · ' + fmtSize(x.size) : '') + (x.w && x.h ? ' · ' + x.w + '×' + x.h : '') + '</div>' +
+          '<div class="fv-title">' + esc(title(x)) + (edit ? '<span class="fv-rename link' + (title(x) ? '' : ' none') + '" onclick="app.V.renameModal(\'' + x.id + '\')">' + (title(x) ? 'Rename' : '+ Add a title') + '</span>' : '') + '</div>' +
+          '<div class="small">' + esc(A.firstName(x.uploadedBy)) + ' · ' + A.ago(x.uploadedAt) + '</div>' +
           '<div class="fv-actions"><button class="btn-secondary dl" id="dlBtn" onclick="app.V.downloadFile(\'' + x.id + '\')">' + DL_ICON + 'Download</button><a class="link" href="' + attr(x.url) + '" target="_blank" rel="noopener">Open in new tab</a></div>' +
-          '<div class="fv-section"><div class="fv-label">Client portal</div>' +
-            '<div class="fv-pub' + (x.shared ? ' on' : '') + '"><div class="fv-pub-text">' + (x.shared ? '<b>Published</b> — the client can see this file in their portal' + (x.sharedAt ? ' (since ' + A.ago(x.sharedAt) + ')' : '') + '.' : '<b>Not published</b> — only the team can see this file.') +
-              (st ? '<br><span class="small">' + st + '</span>' : '') + '</div>' +
-            (edit ? '<div class="fv-pub-actions">' + (x.shared ? '<button class="btn-secondary" onclick="app.V.publishFile(\'' + x.id + '\', false)">Unpublish</button>' : '<button class="btn-primary" onclick="app.V.publishFile(\'' + x.id + '\', true)">Publish to client</button>') +
-              (isElev ? '<button class="mini' + (x.status === 'awaiting' ? ' on' : '') + '" onclick="app.V.setFileStatus(\'' + x.id + '\',\'awaiting\')">Awaiting</button><button class="mini' + (x.status === 'approved' ? ' on' : '') + '" onclick="app.V.setFileStatus(\'' + x.id + '\',\'approved\')">Approved</button>' : '') + '</div>' : '') + '</div></div>' +
-          '<div class="fv-section"><div class="fv-label">Comments <span class="small">' + (list.length || 'none yet') + '</span></div>' +
-            '<div class="cm-list" id="cmList">' + (list.length ? list.map(c => '<div class="cm"><div class="cm-head"><span class="cm-who">' + esc(A.memberName(c.by)) + '</span><span class="small">' + A.ago(c.at) + '</span>' +
+          '<div class="fv-section"><div class="fv-label">Status</div>' + statusBlock(x, edit, isElev, st) + '</div>' +
+          '<div class="fv-section"><div class="fv-label">Comments &amp; approvals</div>' +
+            '<div class="cm-list" id="cmList">' + (list.length ? list.map(c => c.sys ? '<div class="cm-sys"><b>' + esc(A.firstName(c.by)) + '</b> ' + esc(c.text.charAt(0).toLowerCase() + c.text.slice(1)) + ' <span class="small">· ' + A.ago(c.at) + '</span></div>' : '<div class="cm"><div class="cm-head"><span class="cm-who">' + esc(A.memberName(c.by)) + '</span><span class="small">' + A.ago(c.at) + '</span>' +
               ((c.by === S.me.email || A.isAdmin()) ? '<span class="cm-del" onclick="app.V.deleteComment(\'' + x.id + '\',\'' + c.id + '\')" title="Delete comment">&times;</span>' : '') + '</div><div class="cm-text">' + esc(c.text) + '</div></div>').join('') : '<div class="small" style="padding:6px 0 10px;">No comments yet. Notes here stay inside the team — the client never sees them.</div>') + '</div>' +
             '<div class="cm-new"><textarea id="cmText" rows="2" placeholder="Write a comment for the team…" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key===\'Enter\'){app.V.addComment();}"></textarea><button class="btn-primary" id="cmBtn" onclick="app.V.addComment()">Comment</button></div>' +
           '</div>' +
@@ -315,7 +448,7 @@
   function moveFileModal(id) {
     const p = project(), x = D.files.find(f => f.id === id); if (!x) return;
     const opts = foldersOf(p).filter(f => f.id !== x.folderId).map(f => '<option value="' + attr(f.id) + '">' + esc(pathLabel(p, f.id)) + '</option>').join('');
-    A.openModal('<div class="drawer-head"><div class="member-name">Move “' + esc(x.name) + '”</div></div><div class="drawer-body">' +
+    A.openModal('<div class="drawer-head"><div class="member-name">Move ' + esc(title(x) ? '“' + title(x) + '”' : 'this ' + kindOf(x)) + '</div></div><div class="drawer-body">' +
       '<div class="fld"><label>Move to</label><select id="mvFolder">' + opts + '</select></div>' +
       '<div class="fld-hint">Now in: ' + esc(pathLabel(p, x.folderId)) + '. Comments and the client-portal setting travel with the file.</div></div>' +
       '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-primary" onclick="app.V.moveFile(\'' + x.id + '\', document.getElementById(\'mvFolder\').value)">Move</button></div>');
@@ -328,7 +461,7 @@
     Object.assign(x, patch); A.closeModal();
     D.folder = toId; D.file = null; refresh();   // land in the destination folder
     A.bg(A.col('projects').doc(p.id).collection('files').doc(id).update(patch), 'move file');
-    A.logActivity(p, x.name + ' moved from ' + from + ' to ' + pathLabel(p, toId), 'file');
+    A.logActivity(p, cap1(nm(x)) + ' moved from ' + from + ' to ' + pathLabel(p, toId), 'file');
     if (x.shared) syncPortal(p);
     A.toast('Moved to ' + to.name);
   }
@@ -351,8 +484,8 @@
     A.bg(A.col('projects').doc(p.id).collection('files').doc(x.id).update({ comments: firebase.firestore.FieldValue.arrayUnion(c), lastCommentAt: c.at, lastCommentBy: c.by, ['seen.' + key]: c.at }), 'comment')
       .then(ok => {
         if (!ok) { x.comments = commentsOf(x).filter(z => z.id !== c.id); const last = x.comments[x.comments.length - 1]; x.lastCommentAt = last ? last.at : null; x.lastCommentBy = last ? last.by : null; if (D.file === x.id) { refresh(); const t = $('cmText'); if (t) t.value = text; } return; }
-        A.logActivity(p, A.firstName(S.me.email) + ' commented on ' + x.name + ': “' + (text.length > 60 ? text.slice(0, 60) + '…' : text) + '”', 'file');
-        A.notify(others, A.firstName(S.me.email) + ' commented on ' + x.name + ' (' + p.client + ')', p.id, 'comment');
+        A.logActivity(p, A.firstName(S.me.email) + ' commented on ' + nm(x) + ': “' + (text.length > 60 ? text.slice(0, 60) + '…' : text) + '”', 'file');
+        A.notify(others, A.firstName(S.me.email) + ' commented on ' + nm(x) + ' — ' + p.client, p.id, 'comment', { fileId: x.id });
       });
   }
   function deleteComment(fileId, cid) {
@@ -370,8 +503,8 @@
     const patch = { shared: !!on, sharedAt: on ? A.nowISO() : null };
     Object.assign(x, patch); refresh(); A.toast(on ? 'Published — the client can now see it' : 'Unpublished');
     A.bg(A.col('projects').doc(p.id).collection('files').doc(id).update(patch), on ? 'publish' : 'unpublish');
-    A.logActivity(p, x.name + (on ? ' published to the client portal' : ' removed from the client portal'), 'file');
-    if (on) clientNote(p, (inElev(x) ? 'New drawing for your approval: ' : 'New file shared with you: ') + x.name, inElev(x) ? 'approval' : 'file');
+    A.logActivity(p, cap1(nm(x)) + (on ? ' published to the client' : ' unpublished'), 'file');
+    if (on) clientNote(p, (inElev(x) ? 'New drawing for your approval' : 'New ' + kindOf(x) + ' shared with you') + (title(x) ? ': ' + title(x) : ''), inElev(x) ? 'approval' : 'file');
     syncPortal(p);
   }
   function startNewFolder() { $('addFolderCard').classList.add('hidden'); $('newFolderForm').classList.remove('hidden'); setTimeout(() => { const el = $('newFolderName'); if (el) el.focus(); }, 50); }
@@ -393,24 +526,36 @@
       D.folder = f.parentId && folderById(p, f.parentId) ? f.parentId : null; D.file = null; refresh();
     }, true);
   }
-  async function uploadFiles(list) {
-    const p = project(), files = [...list]; if (!files.length) return;
+  // choosing files opens a small sheet: one optional title per file (the saved file name is never shown)
+  let pendingUp = [];
+  function uploadFiles(list) {
+    pendingUp = [...list]; if (!pendingUp.length) return;
+    const inp = $('fileInput'); if (inp) inp.value = '';
+    A.openModal('<div class="drawer-head"><div class="member-name">' + (pendingUp.length === 1 ? 'Add a title' : 'Add titles') + ' <span class="small">optional</span></div></div><div class="drawer-body up-list">' +
+      pendingUp.map((f, i) => { const im = isImage(f), vd = isVideo(f); return '<div class="up-row"><div class="up-thumb">' + (im ? '<img src="' + attr(URL.createObjectURL(f)) + '" alt=""/>' : vd ? PLAY_ICON : DOC_ICON) + '</div><input type="text" class="up-title" maxlength="60" placeholder="Title (optional)" enterkeyhint="' + (i === pendingUp.length - 1 ? 'done' : 'next') + '" onkeydown="if(event.key===\'Enter\'){const n=document.querySelectorAll(\'.up-title\')[' + (i + 1) + ']; if(n) n.focus(); else app.V.startUpload();}"/></div>'; }).join('') + '</div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-primary" id="upGo" onclick="app.V.startUpload()">Upload' + (pendingUp.length > 1 ? ' ' + pendingUp.length + ' files' : '') + '</button></div>');
+    if (window.innerWidth > 700) setTimeout(() => { const el = document.querySelector('.up-title'); if (el) el.focus(); }, 80);
+  }
+  async function startUpload() {
+    const p = project(), files = pendingUp; pendingUp = []; if (!files.length) return;
+    const titles = [...document.querySelectorAll('.up-title')].map(e => (e.value || '').trim().slice(0, 60));
+    A.closeModal();
     const prog = $('upProgress'), bar = prog.firstElementChild, st = $('upStatus'); prog.classList.remove('hidden'); st.classList.remove('hidden');
     let i = 0;
     for (const file of files) {
-      i++; st.textContent = 'Uploading ' + i + ' of ' + files.length + ': ' + file.name;
+      i++; st.textContent = 'Uploading ' + i + ' of ' + files.length + (titles[i - 1] ? ': ' + titles[i - 1] : '');
       const path = 'projects/' + p.id + '/' + D.folder + '/' + Date.now() + '_' + file.name.replace(/[^\w.\-]+/g, '_');
       const task = A.storage().ref(path).put(file, { cacheControl: CACHE_LONG });
       await new Promise((res, rej) => task.on('state_changed', s => { bar.style.width = Math.round(s.bytesTransferred / s.totalBytes * 100) + '%'; }, rej, res));
       const url = await task.snapshot.ref.getDownloadURL();
-      const doc = { folderId: D.folder, name: file.name, path, url, size: file.size, uploadedBy: S.me.email, uploadedAt: A.nowISO(), status: rootOf(p, D.folder) === '2d' ? 'awaiting' : null, shared: false };
+      const doc = { folderId: D.folder, name: file.name, path, url, size: file.size, uploadedBy: S.me.email, uploadedAt: A.nowISO(), status: rootOf(p, D.folder) === '2d' ? 'awaiting' : null, shared: false, title: titles[i - 1] || '' };
       if (isImage({ name: file.name })) {      // small preview made on this device, so the folder opens instantly for everyone
         try { const t = await makeThumb(file); doc.thumbUrl = await uploadThumb(path, t.blob); doc.w = t.w; doc.h = t.h; } catch (e) { A.dlog('thumb', 'no thumbnail for ' + file.name + ': ' + (e.message || e)); }
       }
       const ref = await A.col('projects').doc(p.id).collection('files').add(doc);
       D.files.push({ id: ref.id, ...doc });
     }
-    await A.logActivity(p, files.length === 1 ? 'Uploaded ' + files[0].name : 'Uploaded ' + files.length + ' files', 'file');
+    await A.logActivity(p, files.length === 1 ? 'Uploaded ' + (titles[0] || 'a file') : 'Uploaded ' + files.length + ' files', 'file');
     A.toast('Upload complete'); refresh();
   }
   function removeFileDoc(x) {
@@ -422,15 +567,15 @@
   }
   function deleteFile(id) {
     const x = D.files.find(f => f.id === id);
-    A.confirmBox('Delete "' + x.name + '"?', 'This cannot be undone.', 'Delete', async () => { await removeFileDoc(x); if (D.file === id) D.file = null; await A.logActivity(project(), 'Deleted ' + x.name, 'file'); await syncPortal(project()); refresh(); }, true);
+    A.confirmBox('Delete ' + (title(x) ? '"' + title(x) + '"' : 'this ' + kindOf(x)) + '?', 'This cannot be undone.', 'Delete', async () => { await removeFileDoc(x); if (D.file === id) D.file = null; await A.logActivity(project(), 'Deleted ' + nm(x), 'file'); await syncPortal(project()); refresh(); }, true);
   }
   function setFileStatus(id, status) {
     const x = D.files.find(f => f.id === id); const p = project(); if (!x) return;
     const s = x.status === status ? null : status;
     x.status = s; refresh();   // screen first, server in the background
     A.bg(A.col('projects').doc(p.id).collection('files').doc(id).update({ status: s }), 'file status');
-    A.logActivity(p, x.name + (s === 'approved' ? ' marked approved' : s === 'awaiting' ? ' awaiting client approval' : ' status cleared'), 'file');
-    if (s === 'approved' && x.shared) clientNote(p, 'Drawing marked as approved: ' + x.name, 'approved');
+    A.logActivity(p, cap1(nm(x)) + (s === 'approved' ? ' marked approved' : s === 'awaiting' ? ' awaiting client approval' : ' status cleared'), 'file');
+    if (s === 'approved' && x.shared) clientNote(p, 'Drawing marked as approved' + (title(x) ? ': ' + title(x) : ''), 'approved');
     syncPortal(p);
   }
   const toggleShare = id => { const x = D.files.find(f => f.id === id); return x ? publishFile(id, !x.shared) : null; };
@@ -551,8 +696,8 @@
     if (r.type === 'elevation') {
       const f = D.files.find(x => x.id === pl.fileId);
       if (f) { await A.col('projects').doc(p.id).collection('files').doc(f.id).update({ status: pl.decision === 'approved' ? 'approved' : 'declined' }); f.status = pl.decision === 'approved' ? 'approved' : 'declined'; }
-      await A.logActivity(p, 'Client ' + (pl.decision === 'approved' ? 'approved ' : 'declined ') + (f ? f.name : 'an elevation') + (pl.comment ? ' — "' + pl.comment + '"' : ''), 'client');
-      if (f) clientNote(p, (pl.decision === 'approved' ? 'You approved ' : 'You asked for changes to ') + f.name, pl.decision === 'approved' ? 'approved' : 'info');
+      await A.logActivity(p, 'Client ' + (pl.decision === 'approved' ? 'approved ' : 'declined ') + (f ? nm(f) : 'a drawing') + (pl.comment ? ' — "' + pl.comment + '"' : ''), 'client');
+      if (f) clientNote(p, (pl.decision === 'approved' ? 'You approved ' : 'You asked for changes to ') + nm(f), pl.decision === 'approved' ? 'approved' : 'info');
       const shared = D.files.filter(x => x.shared && inElev(x));
       if (shared.length && shared.every(x => x.status === 'approved') && p.waiting && /elevation/i.test(p.waiting)) await A.saveProject(p, { waiting: null, waitingSince: null });
     } else if (r.type === 'checklist' && p.checklist) {
@@ -667,6 +812,88 @@
   }
   function toggleGroup(key) { const parents = document.querySelectorAll('[data-parent="' + key + '"]'), children = document.querySelectorAll('[data-group="' + key + '"]'); const c = parents[0].classList.toggle('collapsed'); parents.forEach(x => x.classList.toggle('collapsed', c)); children.forEach(x => x.classList.toggle('hidden', c)); }
 
+
+  // ============================================================
+  //  OUR COST (admins & managers only — never sent to the client)
+  //  One company price list (settings/prices) + a short list of materials per project (p.costs).
+  // ============================================================
+  const COST_CATS = ['Wood & boards', 'Hinges', 'Slides', 'Screws & fittings', 'Lights', 'Poles & rails', 'Handles', 'Other'];
+  const PRICE_SEED = [['Wood & boards', 'Melamine board 18mm', 'sheet'], ['Wood & boards', 'MDF 18mm', 'sheet'], ['Wood & boards', 'Plywood 18mm', 'sheet'], ['Wood & boards', 'Edge banding', 'm'],
+    ['Hinges', 'Soft-close hinge', 'pc'], ['Slides', 'Soft-close drawer slide', 'pair'], ['Screws & fittings', 'Screws', 'box'], ['Screws & fittings', 'Connectors', 'pc'],
+    ['Lights', 'LED strip', 'm'], ['Lights', 'LED driver', 'pc'], ['Poles & rails', 'Hanging pole', 'm'], ['Handles', 'Handle', 'pc']];
+  let PRICES = null, pricesLoading = false, PL = null;
+  const num = v => parseFloat(String(v == null ? '' : v).replace(',', '.')) || 0;
+  const n3 = v => v.toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const costsOf = p => p.costs || (p.costs = []);
+  const costTotal = p => costsOf(p).reduce((s, c) => s + num(c.qty) * num(c.cost), 0);
+  const priceByName = n => (PRICES || []).find(x => x.name.trim().toLowerCase() === String(n || '').trim().toLowerCase());
+  function loadPrices() {
+    if (PRICES || pricesLoading) return; pricesLoading = true;
+    A.col('settings').doc('prices').get().then(s => { PRICES = s.exists && Array.isArray(s.data().items) ? s.data().items : PRICE_SEED.map(r => ({ id: 'm' + A.uid(), cat: r[0], name: r[1], unit: r[2], cost: '' })); })
+      .catch(e => { PRICES = []; A.dlog('prices', e.code || e.message); })
+      .then(() => { pricesLoading = false; if (D.tab === 'quote' && project()) refresh(); });
+  }
+  function costRow(c, i) {
+    const known = priceByName(c.name), canSave = !known && String(c.name || '').trim() && num(c.cost) > 0;
+    return '<div class="c-row"><input type="text" class="c-name" list="priceNames" value="' + attr(c.name || '') + '" placeholder="Material" onchange="app.V.cName(' + i + ',this.value)" oninput="app.V.cSet(' + i + ',\'name\',this.value)"/>' +
+      '<label class="c-f"><span>Qty</span><input type="text" inputmode="decimal" class="c-qty" value="' + attr(c.qty == null ? '' : c.qty) + '" oninput="app.V.cSet(' + i + ',\'qty\',this.value)"/></label>' +
+      '<label class="c-f"><span>Unit</span><input type="text" class="c-unit" value="' + attr(c.unit || '') + '" oninput="app.V.cSet(' + i + ',\'unit\',this.value)"/></label>' +
+      '<label class="c-f"><span>Cost each</span><input type="text" inputmode="decimal" class="c-cost" value="' + attr(c.cost == null ? '' : c.cost) + '" placeholder="0.000" oninput="app.V.cSet(' + i + ',\'cost\',this.value)"/></label>' +
+      '<div class="c-f c-tot"><span>Total</span><b class="c-line">0.000</b></div><div class="q-del c-del" onclick="app.V.cRemove(' + i + ')" title="Remove">&times;</div>' +
+      '<div class="c-save' + (canSave ? '' : ' hidden') + '"><span class="link" onclick="app.V.cKeep(' + i + ')">Save to price list</span></div></div>';
+  }
+  function costCard(p) {
+    loadPrices();
+    const rows = costsOf(p);
+    return '<div class="np-card c-card"><div class="c-head"><div><div class="np-step" style="font-size:14px;">Our cost</div><div class="small">Team only — the client never sees this.</div></div><button class="btn-secondary c-pl" onclick="app.V.priceList()">Price list</button></div>' +
+      '<datalist id="priceNames">' + (PRICES || []).filter(x => x.name).map(x => '<option value="' + attr(x.name) + '">').join('') + '</datalist>' +
+      (rows.length ? '<div class="c-thead"><div>Material</div><div>Qty</div><div>Unit</div><div>Cost each</div><div>Total</div><div></div></div>' : '') +
+      '<div id="cRows">' + rows.map(costRow).join('') + '</div>' +
+      '<div class="q-add" onclick="app.V.cAdd()">+ Add material</div></div>';
+  }
+  let costTimer = null;
+  function costSaveSoon() { clearTimeout(costTimer); const p = project(); costTimer = setTimeout(() => { if (p) A.saveProject(p, { costs: costsOf(p) }); }, 1200); }
+  function cSet(i, k, v) {
+    const p = project(), c = costsOf(p)[i]; if (!c) return; c[k] = v; qCalc(); costSaveSoon();
+    const row = document.querySelectorAll('#cRows .c-row')[i]; if (row) row.querySelector('.c-save').classList.toggle('hidden', !(!priceByName(c.name) && String(c.name || '').trim() && num(c.cost) > 0));
+  }
+  function cName(i, v) {                    // picking a material from the price list fills its unit and cost
+    const p = project(), c = costsOf(p)[i], m = priceByName(v); if (!c) return; c.name = v;
+    if (m) { c.unit = m.unit || c.unit || ''; if (m.cost !== '' && m.cost != null) c.cost = m.cost; if (c.qty === '' || c.qty == null) c.qty = 1; refresh(); const q = document.querySelectorAll('#cRows .c-qty')[i]; if (q) { q.focus(); q.select(); } }
+    costSaveSoon();
+  }
+  function cAdd() { costsOf(project()).push({ name: '', qty: 1, unit: '', cost: '' }); refresh(); const r = document.querySelectorAll('#cRows .c-name'); if (r.length) r[r.length - 1].focus(); }
+  function cRemove(i) { costsOf(project()).splice(i, 1); refresh(); costSaveSoon(); }
+  function cKeep(i) {
+    const c = costsOf(project())[i]; if (!c || !PRICES) return;
+    PRICES.push({ id: 'm' + A.uid(), cat: 'Other', name: String(c.name).trim(), unit: c.unit || '', cost: c.cost });
+    A.bg(A.col('settings').doc('prices').set({ items: PRICES, updatedAt: A.nowISO(), updatedBy: S.me.email }), 'price list'); A.toast('Saved to the price list'); refresh();
+  }
+  // ---- price list: every material and what it costs us, edited in one place ----
+  function priceList() {
+    if (!PRICES) { A.toast('Loading the price list…'); loadPrices(); return; }
+    PL = PRICES.map(x => Object.assign({}, x)); drawPriceList();
+  }
+  function drawPriceList() {
+    const body = COST_CATS.map(cat => { const rows = PL.map((x, i) => [x, i]).filter(r => (COST_CATS.includes(r[0].cat) ? r[0].cat : 'Other') === cat);
+      return '<div class="pl-cat"><div class="pl-cat-name">' + esc(cat) + '</div>' + rows.map(r => '<div class="pl-row"><input type="text" class="pl-name" value="' + attr(r[0].name || '') + '" placeholder="Material" oninput="app.V.plSet(' + r[1] + ',\'name\',this.value)"/><input type="text" class="pl-unit" value="' + attr(r[0].unit || '') + '" placeholder="unit" oninput="app.V.plSet(' + r[1] + ',\'unit\',this.value)"/><input type="text" inputmode="decimal" class="pl-cost" value="' + attr(r[0].cost == null ? '' : r[0].cost) + '" placeholder="0.000" oninput="app.V.plSet(' + r[1] + ',\'cost\',this.value)"/><div class="q-del" onclick="app.V.plDel(' + r[1] + ')" title="Remove">&times;</div></div>').join('') +
+        '<div class="q-add pl-add" onclick="app.V.plAdd(\'' + cat.replace(/'/g, '') + '\')">+ Add</div></div>'; }).join('');
+    A.openModal('<div class="drawer-head"><div class="member-name">Price list <span class="small">our cost in KWD</span></div></div><div class="drawer-body pl-body"><div class="pl-row pl-head"><div>Material</div><div>Unit</div><div>Cost</div><div></div></div>' + body + '</div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-primary" id="plSave" onclick="app.V.plSave()">Save</button></div>');
+  }
+  const plSet = (i, k, v) => { if (PL[i]) PL[i][k] = v; };
+  function plAdd(cat) { PL.push({ id: 'm' + A.uid(), cat, name: '', unit: 'pc', cost: '' }); const y = document.querySelector('.pl-body').scrollTop; drawPriceList(); document.querySelector('.pl-body').scrollTop = y; const c = [...document.querySelectorAll('.pl-cat')][COST_CATS.indexOf(cat)], ins = c && c.querySelectorAll('.pl-name'); if (ins && ins.length) ins[ins.length - 1].focus(); }
+  function plDel(i) { PL.splice(i, 1); const y = document.querySelector('.pl-body').scrollTop; drawPriceList(); document.querySelector('.pl-body').scrollTop = y; }
+  async function plSave() {
+    const items = PL.filter(x => String(x.name || '').trim()).map(x => ({ id: x.id || 'm' + A.uid(), cat: COST_CATS.includes(x.cat) ? x.cat : 'Other', name: String(x.name).trim(), unit: String(x.unit || '').trim(), cost: x.cost === '' || x.cost == null ? '' : num(x.cost) }));
+    try { await A.col('settings').doc('prices').set({ items, updatedAt: A.nowISO(), updatedBy: S.me.email }); PRICES = items; A.closeModal(); A.toast('Price list saved'); if (D.tab === 'quote') refresh(); }
+    catch (e) { A.toast('Could not save the price list — check your connection'); A.dlog('prices', e.code || e.message); }
+  }
+  function useListPrices() {                // refresh this project's costs from the current price list
+    const p = project(); let n = 0; costsOf(p).forEach(c => { const m = priceByName(c.name); if (m && m.cost !== '' && num(m.cost) !== num(c.cost)) { c.cost = m.cost; n++; } });
+    A.toast(n ? n + (n === 1 ? ' cost' : ' costs') + ' updated from the price list' : 'Already matches the price list'); if (n) { refresh(); costSaveSoon(); }
+  }
+
   // ============================================================
   //  QUOTATION (admins & managers)
   // ============================================================
@@ -685,12 +912,14 @@
       '<div class="fld-row">' + A.dateField('qValid', 'Valid until', q.validUntil, { cb: 'app.V.qValid' }) + '<div class="fld"><label>Estimated duration</label><input type="text" value="' + attr(q.duration) + '" oninput="app.V.qSet(\'duration\',this.value)"/></div></div></div>';
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Items</div><div class="q-table"><div class="q-thead"><div>Description</div><div>Qty</div><div>Unit</div><div>Unit price (KWD)</div><div>Total</div><div></div></div><div id="qRows">' +
       q.items.map((it, i) => '<div class="q-row"><input type="text" class="q-desc" value="' + attr(it.desc) + '" placeholder="Describe the item" oninput="app.V.qItem(' + i + ',\'desc\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-qty" value="' + attr(it.qty) + '" oninput="app.V.qItem(' + i + ',\'qty\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-unit" value="' + attr(it.unit) + '" oninput="app.V.qItem(' + i + ',\'unit\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-price" value="' + attr(it.price) + '" placeholder="0.000" oninput="app.V.qItem(' + i + ',\'price\',this.value)"' + (locked ? ' readonly' : '') + '/><div class="q-line-total">0.000</div>' + (locked ? '<div></div>' : '<div class="q-del" onclick="app.V.qRemove(' + i + ')" title="Remove">&times;</div>') + '</div>').join('') + '</div></div>' + (locked ? '' : '<div class="q-add" onclick="app.V.qAdd()">+ Add item</div>') + '</div>';
+    html += costCard(p);
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Terms &amp; notes</div><div class="fld-row"><div class="fld"><label>Deposit on approval</label><select onchange="app.V.qSet(\'depositPct\',parseInt(this.value,10)); app.V.qCalc()">' + [30, 40, 50, 60, 70].map(v => '<option value="' + v + '"' + (q.depositPct === v ? ' selected' : '') + '>' + v + '%</option>').join('') + '</select></div>' +
       '<div class="fld"><label>Balance</label><select onchange="app.V.qSet(\'balanceTerms\',this.value)">' + ['On installation', 'Before delivery', '50% before delivery, 50% on handover'].map(v => '<option' + (q.balanceTerms === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div></div>' +
       '<div class="fld"><label>Included</label><textarea rows="2" oninput="app.V.qSet(\'included\',this.value)">' + esc(q.included) + '</textarea></div><div class="fld"><label>Not included</label><textarea rows="2" oninput="app.V.qSet(\'excluded\',this.value)">' + esc(q.excluded) + '</textarea></div>' +
       '<div class="fld"><label>Note to client (optional)</label><textarea rows="2" placeholder="A short personal message that appears at the top of the quotation" oninput="app.V.qSet(\'note\',this.value)">' + esc(q.note || '') + '</textarea></div></div>';
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">History</div><div class="timeline" style="border:none;padding:0;">' + ((q.history || []).length ? q.history.map(h => '<div class="tl-item"><div class="tl-dot ' + (h.by === 'client' ? 'wait' : 'done') + '"></div><div class="tl-body"><div class="tl-text">' + esc(h.text) + '</div><div class="tl-meta">' + (h.by === 'client' ? 'Client' : A.firstName(h.by)) + ' · ' + A.fmtLong(h.at.slice(0, 10)) + '</div></div></div>').join('') : '<div class="small" style="padding:6px 0;">Nothing sent yet.</div>') + '</div></div></div>';
     html += '<div class="q-side"><div class="np-summary-card"><div class="ip-head">Summary</div><div class="np-sum-row"><span>Subtotal</span><span id="qSubtotal">—</span></div><div class="np-sum-row"><span>Discount</span><span class="q-disc"><input type="text" id="qDiscount" value="' + attr(q.discount || 0) + '" oninput="app.V.qSet(\'discount\',this.value); app.V.qCalc()"' + (locked ? ' readonly' : '') + '/> KWD</span></div><div class="np-sum-row q-total"><span>Total</span><span id="qTotal">—</span></div><div class="np-sum-row"><span>Deposit (<span id="qDepPct">' + q.depositPct + '</span>%)</span><span id="qDepositAmt">—</span></div><div class="np-sum-row"><span>Balance</span><span id="qBalance">—</span></div></div>' +
+      '<div class="np-summary-card c-sum"><div class="ip-head">Profit <span class="small">team only</span></div><div class="np-sum-row"><span>Client pays</span><span id="cPays">—</span></div><div class="np-sum-row"><span>Our cost</span><span id="cCost">—</span></div><div class="np-sum-row q-total"><span>Profit</span><span id="cProfit">—</span></div><div class="np-sum-row"><span>Margin</span><span id="cMargin">—</span></div></div>' +
       '<div class="np-summary-card"><div class="ip-head">Send to client</div><div class="small" style="margin-bottom:10px;line-height:1.5;">Sending publishes it to the client\'s portal link. They can accept or ask for changes there, and you\'ll see it under Activity.</div>' +
       (locked ? '<div class="small">Accepted — to change anything, create a new version.</div>' : '') + '</div>' +
       (locked ? '<button class="btn-primary np-create" onclick="app.V.qNewVersion()">New version</button>' : '<button class="btn-primary np-create" onclick="app.V.qSend()">' + (q.status === 'draft' ? 'Send quotation' : 'Re-send (new version)') + '</button>') +
@@ -706,9 +935,12 @@
   function qCalc() {
     const p = project(); if (!p || !p.quote || !$('qSubtotal')) return; const q = p.quote; const t = qTotals(q);
     document.querySelectorAll('#qRows .q-row').forEach((row, i) => { const it = q.items[i]; row.querySelector('.q-line-total').textContent = ((parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0)).toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); });
+    const cost = costTotal(p), profit = t.total - cost;
+    document.querySelectorAll('#cRows .c-row').forEach((row, i) => { const c = costsOf(p)[i]; if (c) row.querySelector('.c-line').textContent = n3(num(c.qty) * num(c.cost)); });
+    if ($('cCost')) { $('cPays').textContent = A.kwd(t.total); $('cCost').textContent = A.kwd(cost); $('cProfit').textContent = (t.total || cost) ? A.kwd(profit) : '—'; $('cProfit').className = profit < 0 ? 'c-neg' : ''; $('cMargin').textContent = t.total > 0 && cost > 0 ? Math.round(profit / t.total * 100) + '%' : '—'; }
     $('qSubtotal').textContent = A.kwd(t.sub); $('qTotal').textContent = A.kwd(t.total); $('qDepPct').textContent = q.depositPct; $('qDepositAmt').textContent = A.kwd(t.deposit); $('qBalance').textContent = A.kwd(t.total - t.deposit);
   }
-  async function qSave(silent) { const p = project(); await A.saveProject(p, { quote: p.quote }); if (!silent) A.toast('Quotation saved'); }
+  async function qSave(silent) { const p = project(); clearTimeout(costTimer); await A.saveProject(p, { quote: p.quote, costs: costsOf(p) }); if (!silent) A.toast('Quotation saved'); }
   async function qSend() {
     const p = project(), q = p.quote;
     if (q.status !== 'draft') q.version += 1;
@@ -776,7 +1008,7 @@
     const q = p.quote && p.quote.status !== 'draft' ? { number: p.quote.number, version: p.quote.version, status: p.quote.status, validUntil: p.quote.validUntil, duration: p.quote.duration, items: p.quote.items, discount: p.quote.discount, depositPct: p.quote.depositPct, balanceTerms: p.quote.balanceTerms, included: p.quote.included, excluded: p.quote.excluded, note: p.quote.note || '', totals: qTotals(p.quote) } : null;
     const snap = {
       projectId: p.id, company: A.CFG.companyName || 'RUF', client: p.client, products: p.products || [], description: p.description || '', stage: p.status === 'done' ? 4 : (p.stage || 0), status: p.status,
-      files: (D.project && D.project.id === p.id ? D.files : []).filter(f => f.shared).map(f => ({ id: f.id, name: f.name, url: f.url, thumbUrl: f.thumbUrl || null, folder: pathLabel(p, f.folderId) || '', status: f.status || null, isElevation: rootOf(p, f.folderId) === '2d' })),
+      files: (D.project && D.project.id === p.id ? D.files : []).filter(f => f.shared).map(f => ({ id: f.id, name: f.name, title: title(f), url: f.url, thumbUrl: f.thumbUrl || null, folder: pathLabel(p, f.folderId) || '', status: f.status || null, isElevation: rootOf(p, f.folderId) === '2d' })),
       checklist: p.checklist && p.checklist.sentAt ? { sections: p.checklist.sections, options: p.checklist.options || A.CHECKLIST_OPTIONS, deadline: p.checklist.deadline, clientConfirmedAt: p.checklist.clientConfirmedAt, teamConfirmedAt: p.checklist.teamConfirmedAt } : null,
       quote: q, updatedAt: A.nowISO(),
       start: p.start || null, handover: p.handover || null, phases: p.phases || null,
@@ -792,7 +1024,7 @@
       '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Close</button><a class="btn-primary" style="text-decoration:none;" href="https://wa.me/' + attr((p.phone || '').replace(/[^\d]/g, '')) + '?text=' + encodeURIComponent('Hello ' + p.client + ', please open your ' + (A.CFG.companyName || 'RUF') + ' project page: ' + link) + '" target="_blank" rel="noopener">Open in WhatsApp</a></div>');
   }
 
-  Object.assign(A.V, { openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
+  Object.assign(A.V, { cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
     createChecklist, clEdit, clChoice, clAddSection, clRemoveSection, clDeadline, saveChecklist, sendChecklist, confirmChecklist, cancelChecklist, applyResponse, dismissResponse, decideChange, phaseChanged, toggleGroup, renderProjectGantt,
     qSet, qValid, qItem, qAdd, qRemove, qCalc, qSave, qSend, qNewVersion, qPrint, saveSettings, newPortalLink, deleteProject, reopenProject, syncPortal, portalLink });
 })();

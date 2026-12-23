@@ -82,7 +82,11 @@
       html += '<div class="notif-row" onclick="location.hash=\'#/project/' + r.projectId + '/activity\'"><div class="notif-left"><div class="notif-icon">' + calIco + '</div><div><div class="notif-text-name">Client responded — ' + esc(p ? p.client : '') + '</div><div class="notif-text-sub">' + esc(responseSummary(r)) + '</div></div></div><span class="notif-status due">Needs review</span></div>';
     });
     unread.slice(0, 8).forEach(n => {
-      html += '<div class="notif-row"><div class="notif-left" onclick="' + (n.projectId ? 'location.hash=\'#/project/' + n.projectId + '\'' : '') + '"><div class="notif-icon">' + calIco + '</div><div><div class="notif-text-name">' + esc(n.text) + '</div><div class="notif-text-sub">' + A.ago(n.at) + '</div></div></div><span class="link" style="font-size:12px" onclick="app.markRead(\'' + n.id + '\')">Dismiss</span></div>';
+      const go = n.fileId && n.projectId ? 'app.V.gotoFile(\'' + n.projectId + '\',\'' + n.fileId + '\')' : (n.projectId ? 'location.hash=\'#/project/' + n.projectId + '\'' : '');
+      const ask = n.type === 'approval-ask' && n.fileId;
+      html += '<div class="notif-row' + (ask ? ' ask' : '') + '"><div class="notif-left" onclick="' + go + '"><div class="notif-icon">' + calIco + '</div><div><div class="notif-text-name">' + esc(n.text) + '</div><div class="notif-text-sub">' + A.ago(n.at) + '</div></div></div>' +
+        (ask ? '<div class="notif-acts"><button class="btn-secondary" onclick="' + go + '">View</button><button class="btn-primary" onclick="app.V.approveFromNotif(\'' + n.id + '\')">Approve</button></div>'
+          : '<span class="link" style="font-size:12px" onclick="app.markRead(\'' + n.id + '\')">Dismiss</span>') + '</div>';
     });
     if (!due.length && !unread.length && !clientResp.length) html += '<div class="notif-row"><div class="notif-text-sub">You\'re all caught up.</div></div>';
     html += '</div>';

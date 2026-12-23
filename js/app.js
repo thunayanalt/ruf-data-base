@@ -4,7 +4,7 @@
    ============================================================ */
 window.app = (() => {
   const CFG = window.RUF_CONFIG || {};
-  const APP_VERSION = '2026.11.18';
+  const APP_VERSION = '2026.12.18';
 
   // ---------- diagnostics (small ring buffer in localStorage; shown at #/diagnostics) ----------
   const T0 = performance.now();
@@ -168,11 +168,11 @@ window.app = (() => {
     bg(Promise.all([col('projects').doc(p.id).collection('activity').add(entry), col('projects').doc(p.id).update({ lastActivity: text, lastActivityAt: entry.at })]), 'activity');
     return Promise.resolve();
   }
-  function notify(emails, text, projectId, type) {
+  function notify(emails, text, projectId, type, extra) {
     const list = [...new Set(emails.filter(Boolean))];
     if (!list.length) return Promise.resolve();
     const batch = db.batch();
-    list.forEach(e => batch.set(col('notifications').doc(), { to: e, text, projectId: projectId || null, type: type || 'info', read: false, at: nowISO() }));
+    list.forEach(e => batch.set(col('notifications').doc(), Object.assign({ to: e, text, projectId: projectId || null, type: type || 'info', read: false, at: nowISO() }, extra || {})));
     bg(batch.commit(), 'notifications');
     if (CFG.n8nWebhookUrl) {
       const to = list.map(e => S.members.find(m => m.email === e)).filter(Boolean).map(m => ({ name: m.name, phone: m.phone || '', email: m.email, channels: m.notify || {} }));
