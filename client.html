@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F4EF">
-<link rel="stylesheet" href="css/app.css?v=2026.11.18">
+<link rel="stylesheet" href="css/app.css?v=2026.12.18">
 <style>
   body { display: block; background: var(--bg); }
   .cp { max-width: 860px; margin: 0 auto; padding: 22px 18px 70px; }
@@ -186,7 +186,7 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="js/config.js?v=2026.11.18"></script>
+  <script src="js/config.js?v=2026.12.18"></script>
   <script>
   (() => {
     const CFG = window.RUF_CONFIG; firebase.initializeApp(CFG.firebase); const db = firebase.firestore();
@@ -199,6 +199,7 @@
     const kwd = n => (Number(n) || 0).toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' KWD';
     const STAGES = ['Design','Review','Production','Install','Done'], STAGE_FULL = ['Design','Client review','Production','Installation','Complete'];
     const PHASES = [['design','Design'],['review','Client review'],['production','Production'],['install','Installation']];
+    const DOC_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
     const PLAY_ICON = '<svg class="play-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
     const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
     const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -242,7 +243,7 @@
       const items = [];
       // things to do first — these stay at the top until they're done
       const pend = ctx.elevPending.filter(f => f.status === 'awaiting' && !done['f_' + f.id]);
-      if (pend.length) items.push({ id: 'todo-drawings', todo: true, type: 'approval', text: pend.length === 1 ? 'Approve the drawing ' + esc(pend[0].name) + ' or ask for changes' : pend.length + ' drawings are waiting for your approval', go: 'todo' });
+      if (pend.length) items.push({ id: 'todo-drawings', todo: true, type: 'approval', text: pend.length === 1 ? 'Approve the drawing ' + esc(pend[0].title || 'waiting for you') + ' or ask for changes' : pend.length + ' drawings are waiting for your approval', go: 'todo' });
       if (ctx.clOpen && !ctx.c.clientConfirmedAt && !done.checklist) items.push({ id: 'todo-checklist', todo: true, type: 'todo', text: 'Fill in your section checklist' + (ctx.c.deadline ? ' by ' + fmt(ctx.c.deadline) : ''), go: 'todo' });
       if (ctx.qOpen && !done.quote) items.push({ id: 'todo-quote', todo: true, type: 'todo', text: 'Review quotation ' + esc(ctx.q.number) + ' — ' + kwd(ctx.q.totals.total), go: 'todo' });
       (P.log || []).forEach(u => {
@@ -324,7 +325,7 @@
 
       // approved & locked
       const approvedItems = [];
-      elevApproved.forEach(f => approvedItems.push({ kind: 'file', id: f.id, label: f.name, sub: 'Drawing · approved', thumb: /\.(png|jpe?g|gif|webp)$/i.test(f.name) ? (f.thumbUrl || f.url) : null, url: f.url }));
+      elevApproved.forEach(f => approvedItems.push({ kind: 'file', id: f.id, label: f.title || 'Drawing', sub: 'Drawing · approved', thumb: /\.(png|jpe?g|gif|webp)$/i.test(f.name) ? (f.thumbUrl || f.url) : null, url: f.url }));
       if (clLocked) approvedItems.push({ kind: 'checklist', id: 'checklist', label: 'Section checklist', sub: 'Confirmed on ' + fmt(c.clientConfirmedAt || c.teamConfirmedAt) + ' · in production', sections: c.sections });
       if (qLocked) approvedItems.push({ kind: 'quote', id: q.number, label: 'Quotation ' + q.number, sub: 'Version ' + q.version + ' · ' + kwd(q.totals.total) + ' · accepted' });
       if (approvedItems.length || crs.length) {
@@ -356,10 +357,10 @@
     function fileRow(f, approvable) {
       const img = /\.(png|jpe?g|gif|webp)$/i.test(f.name), vid = /\.(mp4|m4v|mov|webm)$/i.test(f.name);
       const st = f.status === 'approved' ? 'You approved this' : f.status === 'declined' ? 'You asked for changes' : f.status === 'awaiting' ? 'Waiting for your approval' : '';
-      const ext = esc(f.name.split('.').pop().toUpperCase());
-      const thumb = vid ? '<a class="cp-thumb video" href="' + esc(f.url) + '" onclick="return playVideo(\'' + esc(f.id) + '\', this.href)" title="Play">' + PLAY_ICON + ext + '</a>'
+      const ext = DOC_ICON, ttl = f.title || (f.isElevation ? 'Drawing' : vid ? 'Video' : img ? 'Picture' : 'File');
+      const thumb = vid ? '<a class="cp-thumb video" href="' + esc(f.url) + '" onclick="return playVideo(\'' + esc(f.id) + '\', this.href)" title="Play">' + PLAY_ICON + '</a>'
         : '<a class="cp-thumb" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (img ? '<img src="' + esc(f.thumbUrl || f.url) + '" alt="" loading="lazy" decoding="async"/>' : ext) + '</a>';
-      return '<div class="cp-file">' + thumb + '<div><div class="cp-file-name"><a href="' + esc(f.url) + '"' + (vid ? ' onclick="return playVideo(\'' + esc(f.id) + '\', this.href)"' : ' target="_blank" rel="noopener"') + ' style="color:inherit;text-decoration:none;">' + esc(f.name) + '</a></div><div class="cp-file-sub">' + esc(f.folder) + (st ? ' · ' + st : '') + (vid ? ' · tap to watch' : '') + '</div></div>' +
+      return '<div class="cp-file">' + thumb + '<div><div class="cp-file-name"><a href="' + esc(f.url) + '"' + (vid ? ' onclick="return playVideo(\'' + esc(f.id) + '\', this.href)"' : ' target="_blank" rel="noopener"') + ' style="color:inherit;text-decoration:none;">' + esc(ttl) + '</a></div><div class="cp-file-sub">' + esc(f.folder) + (st ? ' · ' + st : '') + (vid ? ' · tap to watch' : '') + '</div></div>' +
         (approvable && f.status !== 'approved' && !done['f_' + f.id] ? '<div class="cp-actions"><button class="btn-secondary" style="height:32px;font-size:12.5px;" onclick="askChanges(\'' + esc(f.id) + '\')">Ask for changes</button><button class="btn-primary" style="height:32px;font-size:12.5px;" onclick="fileDecision(\'' + esc(f.id) + '\',\'approved\')">Approve</button></div>' : (done['f_' + f.id] ? '<div class="cp-actions"><span class="cl-pill filled">Sent</span></div>' : '')) +
         (vid ? '<div class="cp-player" id="vp_' + esc(f.id) + '" style="display:none;"></div>' : '') + '</div>';
     }
@@ -391,7 +392,7 @@
     };
     window.askChanges = fileId => {
       const f = (P.files || []).find(x => x.id === fileId); if (!f) return;
-      openModal('<h3>What would you like changed?</h3><div class="cp-sub" style="margin-bottom:10px;">' + esc(f.name) + '</div><textarea id="mText" rows="4" placeholder="e.g. Make the middle section wider and add a drawer at the bottom"></textarea>' +
+      openModal('<h3>What would you like changed?</h3><div class="cp-sub" style="margin-bottom:10px;">' + esc(f.title || 'This drawing') + '</div><textarea id="mText" rows="4" placeholder="e.g. Make the middle section wider and add a drawer at the bottom"></textarea>' +
         '<div class="m-actions"><button class="btn-secondary" onclick="closeModal()">Cancel</button><button class="btn-primary" onclick="fileDecision(\'' + esc(fileId) + '\',\'declined\', document.getElementById(\'mText\').value.trim())">Send to the team</button></div>');
       setTimeout(() => { const t = $('mText'); if (t) t.focus(); }, 50);
     };
@@ -403,7 +404,7 @@
     // ---- change requests on approved items ----
     function approvedChoices() {
       const files = P.files || [], c = P.checklist, q = P.quote, out = [];
-      files.filter(f => f.isElevation && f.status === 'approved').forEach(f => out.push({ kind: 'file', id: f.id, label: f.name }));
+      files.filter(f => f.isElevation && f.status === 'approved').forEach(f => out.push({ kind: 'file', id: f.id, label: f.title || 'Drawing' }));
       if (c && c.teamConfirmedAt) c.sections.forEach(s => out.push({ kind: 'checklist', id: 'checklist', label: 'Checklist — ' + s.label + (s.choice ? ' (' + s.choice + ')' : '') }));
       if (q && q.status === 'accepted') out.push({ kind: 'quote', id: q.number, label: 'Quotation ' + q.number });
       return out;
