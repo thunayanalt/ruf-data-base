@@ -835,35 +835,58 @@
   }
   function costRow(c, i) {
     const known = priceByName(c.name), canSave = !known && String(c.name || '').trim() && num(c.cost) > 0;
-    return '<div class="c-row"><input type="text" class="c-name" list="priceNames" value="' + attr(c.name || '') + '" placeholder="Material" onchange="app.V.cName(' + i + ',this.value)" oninput="app.V.cSet(' + i + ',\'name\',this.value)"/>' +
+    return '<div class="c-row" data-i="' + i + '"><input type="text" class="c-name" list="priceNames" value="' + attr(c.name || '') + '" placeholder="Material" onchange="app.V.cName(' + i + ',this.value)" oninput="app.V.cSet(' + i + ',\'name\',this.value)"/>' +
       '<label class="c-f"><span>Qty</span><input type="text" inputmode="decimal" class="c-qty" value="' + attr(c.qty == null ? '' : c.qty) + '" oninput="app.V.cSet(' + i + ',\'qty\',this.value)"/></label>' +
       '<label class="c-f"><span>Unit</span><input type="text" class="c-unit" value="' + attr(c.unit || '') + '" oninput="app.V.cSet(' + i + ',\'unit\',this.value)"/></label>' +
       '<label class="c-f"><span>Cost each</span><input type="text" inputmode="decimal" class="c-cost" value="' + attr(c.cost == null ? '' : c.cost) + '" placeholder="0.000" oninput="app.V.cSet(' + i + ',\'cost\',this.value)"/></label>' +
       '<div class="c-f c-tot"><span>Total</span><b class="c-line">0.000</b></div><div class="q-del c-del" onclick="app.V.cRemove(' + i + ')" title="Remove">&times;</div>' +
       '<div class="c-save' + (canSave ? '' : ' hidden') + '"><span class="link" onclick="app.V.cKeep(' + i + ')">Save to price list</span></div></div>';
   }
+  // costs belong to a quotation line (c.item = that line's id); anything else is a general cost for the whole job
+  const itemId = it => it.id || (it.id = 'i' + A.uid());
+  const itemIds = p => ((p.quote && p.quote.items) || []).map(itemId);
+  const costIdx = (p, id) => { const ids = itemIds(p); return costsOf(p).map((c, i) => i).filter(i => id ? costsOf(p)[i].item === id : !ids.includes(costsOf(p)[i].item)); };
+  const costSum = (p, idx) => idx.reduce((s, i) => s + num(costsOf(p)[i].qty) * num(costsOf(p)[i].cost), 0);
+  const C_HEAD = '<div class="c-thead"><div>Material</div><div>Qty</div><div>Unit</div><div>Cost each</div><div>Total</div><div></div></div>';
+  const openCost = {};
+  function itemCost(p, it, i, locked) {      // the team-only strip under one quotation line
+    const id = itemId(it), idx = costIdx(p, id), open = !!openCost[id];
+    return '<div class="q-cost' + (open ? ' open' : '') + '" data-item="' + id + '"><div class="qc-bar"><span class="qc-tog" onclick="app.V.cToggle(\'' + id + '\')"><span class="qc-arrow">' + (open ? '▾' : '▸') + '</span> ' + (idx.length ? 'Our cost <b class="qc-c">0.000</b>' : '+ Add our cost') + '</span>' +
+      '<span class="qc-fig' + (idx.length ? '' : ' hidden') + '">Profit <b class="qc-p">—</b></span>' +
+      '<label class="qc-fig qc-m' + (idx.length ? '' : ' hidden') + '">Margin <input type="text" inputmode="decimal" class="qc-mi" onchange="app.V.qMargin(' + i + ',this.value)"' + (locked ? ' readonly' : '') + ' title="Type the margin you want and the price is set for you"/>%</label></div>' +
+      (open ? '<div class="qc-rows">' + (idx.length ? C_HEAD : '') + idx.map(k => costRow(costsOf(p)[k], k)).join('') + '<div class="q-add" onclick="app.V.cAdd(\'' + id + '\')">+ Add material</div></div>' : '') + '</div>';
+  }
   function costCard(p) {
     loadPrices();
-    const rows = costsOf(p);
-    return '<div class="np-card c-card"><div class="c-head"><div><div class="np-step" style="font-size:14px;">Our cost</div><div class="small">Team only — the client never sees this.</div></div><button class="btn-secondary c-pl" onclick="app.V.priceList()">Price list</button></div>' +
+    const idx = costIdx(p, null);
+    return '<div class="np-card c-card"><div class="c-head"><div><div class="np-step" style="font-size:14px;">General costs</div><div class="small">Costs for the whole job, not one item — transport, shared hardware. Team only.</div></div><button class="btn-secondary c-pl" onclick="app.V.priceList()">Price list</button></div>' +
       '<datalist id="priceNames">' + (PRICES || []).filter(x => x.name).map(x => '<option value="' + attr(x.name) + '">').join('') + '</datalist>' +
-      (rows.length ? '<div class="c-thead"><div>Material</div><div>Qty</div><div>Unit</div><div>Cost each</div><div>Total</div><div></div></div>' : '') +
-      '<div id="cRows">' + rows.map(costRow).join('') + '</div>' +
+      (idx.length ? C_HEAD : '') +
+      '<div id="cRows">' + idx.map(k => costRow(costsOf(p)[k], k)).join('') + '</div>' +
       '<div class="q-add" onclick="app.V.cAdd()">+ Add material</div></div>';
   }
   let costTimer = null;
-  function costSaveSoon() { clearTimeout(costTimer); const p = project(); costTimer = setTimeout(() => { if (p) A.saveProject(p, { costs: costsOf(p) }); }, 1200); }
+  function costSaveSoon() { clearTimeout(costTimer); const p = project(); costTimer = setTimeout(() => { if (p) A.saveProject(p, { costs: costsOf(p), quote: p.quote }); }, 1200); }
+  const cRowEl = i => document.querySelector('.c-row[data-i="' + i + '"]');
   function cSet(i, k, v) {
     const p = project(), c = costsOf(p)[i]; if (!c) return; c[k] = v; qCalc(); costSaveSoon();
-    const row = document.querySelectorAll('#cRows .c-row')[i]; if (row) row.querySelector('.c-save').classList.toggle('hidden', !(!priceByName(c.name) && String(c.name || '').trim() && num(c.cost) > 0));
+    const row = cRowEl(i); if (row) row.querySelector('.c-save').classList.toggle('hidden', !(!priceByName(c.name) && String(c.name || '').trim() && num(c.cost) > 0));
   }
   function cName(i, v) {                    // picking a material from the price list fills its unit and cost
     const p = project(), c = costsOf(p)[i], m = priceByName(v); if (!c) return; c.name = v;
-    if (m) { c.unit = m.unit || c.unit || ''; if (m.cost !== '' && m.cost != null) c.cost = m.cost; if (c.qty === '' || c.qty == null) c.qty = 1; refresh(); const q = document.querySelectorAll('#cRows .c-qty')[i]; if (q) { q.focus(); q.select(); } }
+    if (m) { c.unit = m.unit || c.unit || ''; if (m.cost !== '' && m.cost != null) c.cost = m.cost; if (c.qty === '' || c.qty == null) c.qty = 1; refresh(); const r = cRowEl(i), q = r && r.querySelector('.c-qty'); if (q) { q.focus(); q.select(); } }
     costSaveSoon();
   }
-  function cAdd() { costsOf(project()).push({ name: '', qty: 1, unit: '', cost: '' }); refresh(); const r = document.querySelectorAll('#cRows .c-name'); if (r.length) r[r.length - 1].focus(); }
+  function cAdd(id) { const p = project(); costsOf(p).push({ name: '', qty: 1, unit: '', cost: '', item: id || '' }); if (id) openCost[id] = true; refresh(); const r = cRowEl(costsOf(p).length - 1); if (r) r.querySelector('.c-name').focus(); }
   function cRemove(i) { costsOf(project()).splice(i, 1); refresh(); costSaveSoon(); }
+  function cToggle(id) { const p = project(); openCost[id] = !openCost[id]; if (openCost[id] && !costIdx(p, id).length) return cAdd(id); refresh(); }
+  function qMargin(i, v) {                  // "I want 40%" → sets the unit price from this line's cost
+    const p = project(), it = p.quote.items[i]; if (!it) return; const cost = costSum(p, costIdx(p, itemId(it))), m = num(v), qty = num(it.qty) || 1;
+    if (cost <= 0) { A.toast('Add this item\'s cost first'); return qCalc(); }
+    if (!(m > 0 && m < 95)) { A.toast('Margin must be between 1 and 94%'); return qCalc(); }
+    it.price = Math.round(cost / (1 - m / 100) / qty * 1000) / 1000;
+    const inp = document.querySelectorAll('#qRows .q-price')[i]; if (inp) inp.value = it.price; qCalc(); costSaveSoon();
+  }
   function cKeep(i) {
     const c = costsOf(project())[i]; if (!c || !PRICES) return;
     PRICES.push({ id: 'm' + A.uid(), cat: 'Other', name: String(c.name).trim(), unit: c.unit || '', cost: c.cost });
@@ -911,7 +934,7 @@
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Details</div><div class="fld-row"><div class="fld"><label>Client</label><input type="text" value="' + attr(p.client) + '" readonly/></div><div class="fld"><label>Project</label><input type="text" value="' + attr(A.V.productsOf(p)) + '" readonly/></div></div>' +
       '<div class="fld-row">' + A.dateField('qValid', 'Valid until', q.validUntil, { cb: 'app.V.qValid' }) + '<div class="fld"><label>Estimated duration</label><input type="text" value="' + attr(q.duration) + '" oninput="app.V.qSet(\'duration\',this.value)"/></div></div></div>';
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Items</div><div class="q-table"><div class="q-thead"><div>Description</div><div>Qty</div><div>Unit</div><div>Unit price (KWD)</div><div>Total</div><div></div></div><div id="qRows">' +
-      q.items.map((it, i) => '<div class="q-row"><input type="text" class="q-desc" value="' + attr(it.desc) + '" placeholder="Describe the item" oninput="app.V.qItem(' + i + ',\'desc\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-qty" value="' + attr(it.qty) + '" oninput="app.V.qItem(' + i + ',\'qty\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-unit" value="' + attr(it.unit) + '" oninput="app.V.qItem(' + i + ',\'unit\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-price" value="' + attr(it.price) + '" placeholder="0.000" oninput="app.V.qItem(' + i + ',\'price\',this.value)"' + (locked ? ' readonly' : '') + '/><div class="q-line-total">0.000</div>' + (locked ? '<div></div>' : '<div class="q-del" onclick="app.V.qRemove(' + i + ')" title="Remove">&times;</div>') + '</div>').join('') + '</div></div>' + (locked ? '' : '<div class="q-add" onclick="app.V.qAdd()">+ Add item</div>') + '</div>';
+      q.items.map((it, i) => '<div class="q-row"><input type="text" class="q-desc" value="' + attr(it.desc) + '" placeholder="Describe the item" oninput="app.V.qItem(' + i + ',\'desc\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-qty" value="' + attr(it.qty) + '" oninput="app.V.qItem(' + i + ',\'qty\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-unit" value="' + attr(it.unit) + '" oninput="app.V.qItem(' + i + ',\'unit\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-price" value="' + attr(it.price) + '" placeholder="0.000" oninput="app.V.qItem(' + i + ',\'price\',this.value)"' + (locked ? ' readonly' : '') + '/><div class="q-line-total">0.000</div>' + (locked ? '<div></div>' : '<div class="q-del" onclick="app.V.qRemove(' + i + ')" title="Remove">&times;</div>') + '</div>' + itemCost(p, it, i, locked)).join('') + '</div></div>' + (locked ? '' : '<div class="q-add" onclick="app.V.qAdd()">+ Add item</div>') + '</div>';
     html += costCard(p);
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Terms &amp; notes</div><div class="fld-row"><div class="fld"><label>Deposit on approval</label><select onchange="app.V.qSet(\'depositPct\',parseInt(this.value,10)); app.V.qCalc()">' + [30, 40, 50, 60, 70].map(v => '<option value="' + v + '"' + (q.depositPct === v ? ' selected' : '') + '>' + v + '%</option>').join('') + '</select></div>' +
       '<div class="fld"><label>Balance</label><select onchange="app.V.qSet(\'balanceTerms\',this.value)">' + ['On installation', 'Before delivery', '50% before delivery, 50% on handover'].map(v => '<option' + (q.balanceTerms === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div></div>' +
@@ -936,7 +959,10 @@
     const p = project(); if (!p || !p.quote || !$('qSubtotal')) return; const q = p.quote; const t = qTotals(q);
     document.querySelectorAll('#qRows .q-row').forEach((row, i) => { const it = q.items[i]; row.querySelector('.q-line-total').textContent = ((parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0)).toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); });
     const cost = costTotal(p), profit = t.total - cost;
-    document.querySelectorAll('#cRows .c-row').forEach((row, i) => { const c = costsOf(p)[i]; if (c) row.querySelector('.c-line').textContent = n3(num(c.qty) * num(c.cost)); });
+    document.querySelectorAll('.c-row[data-i]').forEach(row => { const c = costsOf(p)[+row.dataset.i]; if (c) row.querySelector('.c-line').textContent = n3(num(c.qty) * num(c.cost)); });
+    q.items.forEach(it => { const el = document.querySelector('.q-cost[data-item="' + itemId(it) + '"]'); if (!el) return; const c = costSum(p, costIdx(p, it.id)), line = num(it.qty) * num(it.price), pr = line - c;
+      const ce = el.querySelector('.qc-c'); if (ce) ce.textContent = n3(c); const pe = el.querySelector('.qc-p'); pe.textContent = line > 0 && c > 0 ? n3(pr) : '—'; pe.className = 'qc-p' + (pr < 0 ? ' c-neg' : '');
+      const mi = el.querySelector('.qc-mi'); if (document.activeElement !== mi) mi.value = line > 0 && c > 0 ? Math.round(pr / line * 100) : ''; });
     if ($('cCost')) { $('cPays').textContent = A.kwd(t.total); $('cCost').textContent = A.kwd(cost); $('cProfit').textContent = (t.total || cost) ? A.kwd(profit) : '—'; $('cProfit').className = profit < 0 ? 'c-neg' : ''; $('cMargin').textContent = t.total > 0 && cost > 0 ? Math.round(profit / t.total * 100) + '%' : '—'; }
     $('qSubtotal').textContent = A.kwd(t.sub); $('qTotal').textContent = A.kwd(t.total); $('qDepPct').textContent = q.depositPct; $('qDepositAmt').textContent = A.kwd(t.deposit); $('qBalance').textContent = A.kwd(t.total - t.deposit);
   }
@@ -1024,7 +1050,7 @@
       '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Close</button><a class="btn-primary" style="text-decoration:none;" href="https://wa.me/' + attr((p.phone || '').replace(/[^\d]/g, '')) + '?text=' + encodeURIComponent('Hello ' + p.client + ', please open your ' + (A.CFG.companyName || 'RUF') + ' project page: ' + link) + '" target="_blank" rel="noopener">Open in WhatsApp</a></div>');
   }
 
-  Object.assign(A.V, { cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
+  Object.assign(A.V, { cToggle, qMargin, cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
     createChecklist, clEdit, clChoice, clAddSection, clRemoveSection, clDeadline, saveChecklist, sendChecklist, confirmChecklist, cancelChecklist, applyResponse, dismissResponse, decideChange, phaseChanged, toggleGroup, renderProjectGantt,
     qSet, qValid, qItem, qAdd, qRemove, qCalc, qSave, qSend, qNewVersion, qPrint, saveSettings, newPortalLink, deleteProject, reopenProject, syncPortal, portalLink });
 })();
