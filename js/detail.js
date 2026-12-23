@@ -5,7 +5,7 @@
   const A = window.app, S = A.S, esc = A.esc, attr = A.attr, $ = A.$, D = S.detail;
   const go = h => { location.hash = h; };
   const project = () => D.project;
-  const TABS = [['files', 'Files'], ['checklist', 'Client checklist'], ['activity', 'Activity'], ['schedule', 'Schedule & Gantt'], ['quote', 'Quotation', true], ['settings', 'Settings', true]];
+  const TABS = [['files', 'Files'], ['checklist', 'Client checklist'], ['activity', 'Activity'], ['schedule', 'Schedule & Gantt'], ['quote', 'Quotation', true], ['invoice', 'Invoice & payments', true], ['settings', 'Settings', true]];
 
   // ---------- load + render ----------
   async function openDetail(id, sub, isCurrent) {
@@ -41,12 +41,12 @@
     if (!current()) return;
     if (sub === 'files') { D.folder = null; D.file = null; landOnFile(); }   // the Files tab opens at the top level (or on the file a notification points to)
     D.tab = sub || 'files';
-    if ((D.tab === 'quote' || D.tab === 'settings') && !A.canSeeAll()) D.tab = 'files';
+    if ((D.tab === 'quote' || D.tab === 'invoice' || D.tab === 'settings') && !A.canSeeAll()) D.tab = 'files';
     $('view').innerHTML = renderDetail();
     if (D.tab === 'schedule') renderProjectGantt();
-    if (D.tab === 'quote') qCalc();
+    if (D.tab === 'quote') qCalc(); if (D.tab === 'invoice') iCalc();
   }
-  function refresh() { $('view').innerHTML = renderDetail(); if (D.tab === 'schedule') renderProjectGantt(); if (D.tab === 'quote') qCalc(); }
+  function refresh() { $('view').innerHTML = renderDetail(); if (D.tab === 'schedule') renderProjectGantt(); if (D.tab === 'quote') qCalc(); if (D.tab === 'invoice') iCalc(); }
 
   function renderDetail() {
     const p = project(), done = p.status === 'done', idx = done ? 5 : (p.stage || 0);
@@ -61,7 +61,7 @@
       (p.waiting ? '<div class="project-meta" style="margin-top:6px;"><span class="waiting">' + esc(p.waiting) + '</span>' + (p.waitingSince ? ' · since ' + A.ago(p.waitingSince) : '') + '</div>' : '') + '</div>' +
       '<div><div class="stage-tracker" style="align-items:flex-end;"><div class="stage-current-label">' + (done ? 'Done' : A.STAGE_FULL[p.stage || 0]) + '</div>' + A.stageTrack(idx) + '</div><div class="stage-actions">' + actions + '</div></div></div>';
     html += '<div class="detail-tabs">' + TABS.filter(t => !t[2] || A.canSeeAll()).map(t => '<div class="dtab' + (D.tab === t[0] ? ' active' : '') + '" onclick="location.hash=\'#/project/' + p.id + '/' + t[0] + '\'">' + t[1] + (t[2] ? ' <span class="dtab-lock">Admin</span>' : '') + '</div>').join('') + '</div>';
-    html += { files: tabFiles, checklist: tabChecklist, activity: tabActivity, schedule: tabSchedule, quote: tabQuote, settings: tabSettings }[D.tab]();
+    html += { files: tabFiles, checklist: tabChecklist, activity: tabActivity, schedule: tabSchedule, quote: tabQuote, invoice: tabInvoice, settings: tabSettings }[D.tab]();
     return html;
   }
 
@@ -823,7 +823,7 @@
     ['Lights', 'LED strip', 'm'], ['Lights', 'LED driver', 'pc'], ['Poles & rails', 'Hanging pole', 'm'], ['Handles', 'Handle', 'pc']];
   let PRICES = null, pricesLoading = false, PL = null;
   const num = v => parseFloat(String(v == null ? '' : v).replace(',', '.')) || 0;
-  const n3 = v => v.toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const n3 = v => (Number(v) || 0).toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const costsOf = p => p.costs || (p.costs = []);
   const costTotal = p => costsOf(p).reduce((s, c) => s + num(c.qty) * num(c.cost), 0);
   const priceByName = n => (PRICES || []).find(x => x.name.trim().toLowerCase() === String(n || '').trim().toLowerCase());
@@ -1036,7 +1036,7 @@
       projectId: p.id, company: A.CFG.companyName || 'RUF', client: p.client, products: p.products || [], description: p.description || '', stage: p.status === 'done' ? 4 : (p.stage || 0), status: p.status,
       files: (D.project && D.project.id === p.id ? D.files : []).filter(f => f.shared).map(f => ({ id: f.id, name: f.name, title: title(f), url: f.url, thumbUrl: f.thumbUrl || null, folder: pathLabel(p, f.folderId) || '', status: f.status || null, isElevation: rootOf(p, f.folderId) === '2d' })),
       checklist: p.checklist && p.checklist.sentAt ? { sections: p.checklist.sections, options: p.checklist.options || A.CHECKLIST_OPTIONS, deadline: p.checklist.deadline, clientConfirmedAt: p.checklist.clientConfirmedAt, teamConfirmedAt: p.checklist.teamConfirmedAt } : null,
-      quote: q, updatedAt: A.nowISO(),
+      quote: q, invoice: portalInvoice(p), updatedAt: A.nowISO(),
       start: p.start || null, handover: p.handover || null, phases: p.phases || null,
       log: (p.clientLog || []).slice().reverse(),
       changeRequests: (p.changeRequests || []).map(c => ({ id: c.id, at: c.at, item: c.item, text: c.text, status: c.status, decidedAt: c.decidedAt || null, reply: c.reply || '' })),
@@ -1050,6 +1050,96 @@
       '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Close</button><a class="btn-primary" style="text-decoration:none;" href="https://wa.me/' + attr((p.phone || '').replace(/[^\d]/g, '')) + '?text=' + encodeURIComponent('Hello ' + p.client + ', please open your ' + (A.CFG.companyName || 'RUF') + ' project page: ' + link) + '" target="_blank" rel="noopener">Open in WhatsApp</a></div>');
   }
 
+  // ============================================================
+  //  INVOICE & PAYMENTS (admins & managers) — filled in from the quotation
+  // ============================================================
+  const PAY_LABEL = { unpaid: 'Unpaid', partial: 'Partially paid', paid: 'Fully paid' };
+  const PAY_METHODS = ['KNET', 'Payment link', 'Cash', 'Bank transfer', 'Cheque'];
+  function payTotals(p) {
+    const total = p.quote ? qTotals(p.quote).total : 0; let paid = 0;
+    (p.payments || []).forEach(x => { paid += parseFloat(x.amount) || 0; });
+    const remaining = Math.max(0, total - paid);
+    return { total, paid, remaining, pct: total > 0 ? Math.min(100, paid / total * 100) : 0, status: paid <= 0 ? 'unpaid' : remaining < 0.0005 ? 'paid' : 'partial' };
+  }
+  function newInvoice() {
+    const n = S.projects.filter(x => x.invoice).length + 1;
+    return { number: (A.CFG.companyName || 'RUF') + '-INV-' + new Date().getFullYear() + '-' + String(n).padStart(3, '0'), date: A.iso(A.today()), status: 'draft', sentAt: null, note: '' };
+  }
+  // everything the printed sheets and the client page need — prices only, never our costs
+  function docData(p) {
+    const q = p.quote;
+    return { client: p.client, address: p.address || '', phone: p.phone || '', project: A.V.productsOf(p), today: A.iso(A.today()),
+      invoice: { number: p.invoice.number, date: p.invoice.date, note: p.invoice.note || '' }, quoteNumber: q.number,
+      items: q.items.map(it => ({ desc: it.desc, qty: it.qty, unit: it.unit, price: it.price })), totals: qTotals(q),
+      payments: (p.payments || []).filter(x => parseFloat(x.amount) > 0).map(x => ({ date: x.date || '', amount: parseFloat(x.amount) || 0, method: x.method || '', note: x.note || '' })), pay: payTotals(p) };
+  }
+  const portalInvoice = p => (p.invoice && p.invoice.status === 'sent' && p.quote) ? docData(p) : null;
+  function tabInvoice() {
+    const p = project();
+    if (!p.quote || !qTotals(p.quote).total) return '<div class="empty">Fill in the quotation first. The invoice and the payment statement are made from it. <span class="link" onclick="location.hash=\'#/project/' + p.id + '/quote\'">Open quotation</span></div>';
+    if (!p.invoice) p.invoice = newInvoice(); if (!Array.isArray(p.payments)) p.payments = [];
+    const inv = p.invoice, q = p.quote, t = qTotals(q), sent = inv.status === 'sent';
+    let html = '<div class="q-layout"><div class="q-main"><div class="q-head"><div><div class="q-title">Invoice <span>' + esc(inv.number) + '</span></div><div class="q-sub">From quotation ' + esc(q.number) + ' · ' + (sent ? 'Sent to client ' + A.fmtLong(inv.sentAt.slice(0, 10)) : 'Only the team can see it') + '</div></div><span class="q-status ' + (sent ? 'accepted' : 'draft') + '">' + (sent ? 'Sent to client' : 'Draft') + '</span></div>';
+    html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Details</div><div class="fld-row"><div class="fld"><label>Invoice number</label><input type="text" value="' + attr(inv.number) + '" oninput="app.V.iSet(\'number\',this.value)"/></div>' +
+      '<div class="fld"><label>Invoice date</label><input type="date" value="' + attr(inv.date || '') + '" onchange="app.V.iSet(\'date\',this.value)"/></div></div>' +
+      '<div class="fld"><label>Note on the invoice (optional)</label><textarea rows="2" placeholder="e.g. Payment by KNET link or bank transfer" oninput="app.V.iSet(\'note\',this.value)">' + esc(inv.note || '') + '</textarea></div></div>';
+    html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:6px;">Items</div><div class="small" style="margin-bottom:10px;">Taken from the quotation. To change them, <span class="link" onclick="location.hash=\'#/project/' + p.id + '/quote\'">edit the quotation</span>.</div>' +
+      q.items.map(it => '<div class="inv-item"><div><div class="inv-desc">' + esc(it.desc || '—') + '</div><div class="small">' + esc(it.qty) + ' ' + esc(it.unit) + ' × ' + n3(it.price) + '</div></div><b>' + n3((parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0)) + '</b></div>').join('') +
+      (t.disc ? '<div class="inv-item"><div class="inv-desc">Discount</div><b>− ' + n3(t.disc) + '</b></div>' : '') + '<div class="inv-item total"><div class="inv-desc">Total</div><b>' + A.kwd(t.total) + '</b></div></div>';
+    html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:6px;">Payments received</div><div class="small" style="margin-bottom:10px;">Add each payment when it arrives. The remaining balance updates by itself.</div><div id="pRows">' +
+      p.payments.map((x, i) => '<div class="pay-row"><input type="date" class="pay-date" value="' + attr(x.date || '') + '" onchange="app.V.pSet(' + i + ',\'date\',this.value)"/><input type="text" inputmode="decimal" class="pay-amt" value="' + attr(x.amount) + '" placeholder="Amount (KWD)" oninput="app.V.pSet(' + i + ',\'amount\',this.value)"/>' +
+        '<select class="pay-method" onchange="app.V.pSet(' + i + ',\'method\',this.value)">' + PAY_METHODS.map(m => '<option' + (x.method === m ? ' selected' : '') + '>' + m + '</option>').join('') + '</select>' +
+        '<input type="text" class="pay-note" value="' + attr(x.note || '') + '" placeholder="' + (i === 0 ? 'Deposit' : 'Payment ' + (i + 1)) + '" oninput="app.V.pSet(' + i + ',\'note\',this.value)"/><div class="q-del" onclick="app.V.pRemove(' + i + ')" title="Remove">&times;</div></div>').join('') +
+      '</div>' + (p.payments.length ? '' : '<div class="small" style="padding:4px 2px 8px;">No payments yet.</div>') + '<div class="q-add" onclick="app.V.pAdd()">+ Add payment</div></div></div>';
+    html += '<div class="q-side"><div class="np-summary-card"><div class="ip-head">Payment statement</div><div class="np-sum-row"><span>Contract total</span><span id="iTotal">—</span></div><div class="np-sum-row"><span>Total paid</span><span id="iPaid">—</span></div><div class="np-sum-row"><span>Paid</span><span id="iPct">—</span></div><div class="np-sum-row q-total"><span>Remaining</span><span id="iRemaining">—</span></div>' +
+      '<div class="pay-bar"><i id="iBar"></i></div><div style="margin-top:10px;"><span class="pay-pill" id="iStatus"></span></div></div>' +
+      '<div class="np-summary-card"><div class="ip-head">Send to client</div><div class="small" style="line-height:1.5;">' + (sent ? 'The client sees the invoice and the payment statement on their page. Save after any change and their copy updates.' : 'Check it here first. When it is final, send it: the invoice and the payment statement appear on the client\'s page.') + '</div></div>' +
+      '<button class="btn-primary np-create" onclick="app.V.iSend()">' + (sent ? 'Save and update client copy' : 'Send to client') + '</button>' +
+      '<button class="btn-secondary np-cancel" onclick="app.V.iPrint(\'invoice\')">Invoice · Preview / PDF</button><button class="btn-secondary np-cancel" onclick="app.V.iPrint(\'statement\')">Payment statement · Preview / PDF</button>' +
+      (sent ? '<div class="small" style="text-align:center;margin-top:4px;"><span class="link" onclick="app.V.iUnsend()">Hide from client</span></div>' : '<button class="btn-secondary np-cancel" onclick="app.V.iSave()">Save draft</button>') + '</div></div>';
+    return html;
+  }
+  function iCalc() {
+    const p = project(); if (!p || !$('iTotal')) return; const y = payTotals(p);
+    $('iTotal').textContent = A.kwd(y.total); $('iPaid').textContent = A.kwd(y.paid); $('iPct').textContent = (Math.round(y.pct * 10) / 10) + '%'; $('iRemaining').textContent = A.kwd(y.remaining);
+    $('iBar').style.width = Math.round(y.pct) + '%'; const s = $('iStatus'); s.textContent = PAY_LABEL[y.status]; s.className = 'pay-pill ' + y.status;
+  }
+  const iSet = (k, v) => { project().invoice[k] = v; };
+  const pSet = (i, k, v) => { project().payments[i][k] = v; iCalc(); };
+  const pAdd = () => { const p = project(); p.payments.push({ id: 'pay' + A.uid(), date: A.iso(A.today()), amount: '', method: PAY_METHODS[0], note: '' }); refresh(); setTimeout(() => { const r = document.querySelectorAll('#pRows .pay-amt'); if (r.length) r[r.length - 1].focus(); }, 50); };
+  const pRemove = i => { project().payments.splice(i, 1); refresh(); };
+  async function iSave(silent) {
+    const p = project();
+    await A.saveProject(p, { invoice: p.invoice, payments: p.payments });
+    if (p.invoice.status === 'sent') await syncPortal(p);
+    if (!silent) A.toast('Saved');
+  }
+  async function iSend() {
+    const p = project(), inv = p.invoice, first = inv.status !== 'sent', y = payTotals(p);
+    if (!String(inv.number || '').trim()) { A.toast('Add an invoice number first'); return; }
+    const before = inv.sentPaid || 0;
+    inv.status = 'sent'; if (first) inv.sentAt = A.nowISO(); inv.sentPaid = y.paid;
+    if (first) clientNote(p, 'Invoice ' + inv.number + ' and your payment statement are ready', 'invoice');
+    else if (y.paid > before + 0.0005) clientNote(p, 'Payment received: ' + A.kwd(y.paid - before) + '. Remaining: ' + A.kwd(y.remaining), 'invoice');
+    await A.saveProject(p, { invoice: inv, payments: p.payments });
+    await syncPortal(p);
+    if (first) {
+      await A.logActivity(p, 'Invoice ' + inv.number + ' sent to client. Total ' + A.kwd(y.total) + ', remaining ' + A.kwd(y.remaining), 'checklist');
+      shareLinkModal('Invoice sent', 'Send this link to ' + p.client + '. They can open the invoice and see what is paid and what remains.');
+    } else A.toast('Saved. The client copy is updated.');
+    refresh();
+  }
+  async function iUnsend() {
+    const p = project(); p.invoice.status = 'draft';
+    await A.saveProject(p, { invoice: p.invoice }); await syncPortal(p);
+    await A.logActivity(p, 'Invoice ' + p.invoice.number + ' hidden from the client', 'info'); A.toast('Hidden from the client'); refresh();
+  }
+  function iPrint(kind) {
+    const d = docData(project());
+    if (!window.RUFDocs.open(kind === 'invoice' ? window.RUFDocs.invoice(d) : window.RUFDocs.statement(d))) A.toast('Allow pop-ups for this site to open the document');
+  }
+
+  Object.assign(A.V, { iSet, pSet, pAdd, pRemove, iSave, iSend, iUnsend, iPrint, iCalc });
   Object.assign(A.V, { cToggle, qMargin, cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
     createChecklist, clEdit, clChoice, clAddSection, clRemoveSection, clDeadline, saveChecklist, sendChecklist, confirmChecklist, cancelChecklist, applyResponse, dismissResponse, decideChange, phaseChanged, toggleGroup, renderProjectGantt,
     qSet, qValid, qItem, qAdd, qRemove, qCalc, qSave, qSend, qNewVersion, qPrint, saveSettings, newPortalLink, deleteProject, reopenProject, syncPortal, portalLink });
