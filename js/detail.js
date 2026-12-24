@@ -980,17 +980,12 @@
     refresh();
   }
   async function qNewVersion() { const p = project(); p.quote.status = 'draft'; p.quote.version += 1; await qSave(true); refresh(); }
-  function qPrint() {
-    const p = project(), q = p.quote, t = qTotals(q); const co = A.CFG.companyName || 'RUF';
-    const w = window.open('', '_blank');
-    w.document.write('<html><head><title>' + esc(q.number) + '</title><style>body{font-family:Helvetica,Arial,sans-serif;color:#1D1918;padding:40px;max-width:800px;margin:auto}h1{font-size:22px;margin:0}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border-bottom:1px solid #E4E0D8;padding:8px;text-align:left;font-size:13px}th{font-size:11px;text-transform:uppercase;color:#8B8680}.r{text-align:right}.tot td{font-weight:700;border-top:2px solid #1D1918}.muted{color:#8B8680;font-size:12px}h3{font-size:13px;margin:22px 0 6px}</style></head><body>' +
-      '<div style="display:flex;justify-content:space-between"><div><h1>' + esc(co) + '</h1><div class="muted">Quotation ' + esc(q.number) + ' · Version ' + q.version + '</div></div><div class="muted" style="text-align:right">Date ' + A.fmtLong(A.iso(A.today())) + '<br>Valid until ' + A.fmtLong(q.validUntil) + '</div></div>' +
-      '<h3>Client</h3><div>' + esc(p.client) + (p.address ? '<br><span class="muted">' + esc(p.address) + '</span>' : '') + '</div><h3>Project</h3><div>' + esc(A.V.productsOf(p)) + (p.description ? ' — ' + esc(p.description) : '') + '</div>' + (q.note ? '<p>' + esc(q.note) + '</p>' : '') +
-      '<table><tr><th>Description</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Total</th></tr>' + q.items.map(it => '<tr><td>' + esc(it.desc) + '</td><td class="r">' + esc(it.qty) + '</td><td>' + esc(it.unit) + '</td><td class="r">' + A.kwd(it.price) + '</td><td class="r">' + A.kwd((parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0)) + '</td></tr>').join('') +
-      '<tr><td colspan="4" class="r">Subtotal</td><td class="r">' + A.kwd(t.sub) + '</td></tr>' + (t.disc ? '<tr><td colspan="4" class="r">Discount</td><td class="r">− ' + A.kwd(t.disc) + '</td></tr>' : '') + '<tr class="tot"><td colspan="4" class="r">Total</td><td class="r">' + A.kwd(t.total) + '</td></tr></table>' +
-      '<h3>Payment</h3><div>Deposit ' + q.depositPct + '% on approval: <b>' + A.kwd(t.deposit) + '</b> · Balance ' + esc(q.balanceTerms) + ': <b>' + A.kwd(t.total - t.deposit) + '</b></div><div class="muted">Estimated duration: ' + esc(q.duration) + '</div>' +
-      '<h3>Included</h3><div>' + esc(q.included) + '</div><h3>Not included</h3><div>' + esc(q.excluded) + '</div><script>window.print()</script></body></html>');
-    w.document.close();
+  function qPrint() {                       // same sheet design as the invoice; never includes our costs
+    const p = project(), q = p.quote, t = qTotals(q);
+    const d = { client: p.client, address: p.address || '', phone: p.phone || '', project: A.V.productsOf(p) + (p.description ? ' — ' + p.description : ''),
+      quote: { number: q.number, version: q.version, date: q.sentAt || A.iso(A.today()), validUntil: q.validUntil, duration: q.duration, depositPct: q.depositPct, balanceTerms: q.balanceTerms, included: q.included, excluded: q.excluded, note: q.note || '' },
+      items: q.items.map(it => ({ desc: it.desc, qty: it.qty, unit: it.unit, price: it.price })), totals: { sub: t.sub, disc: t.disc, total: t.total, deposit: t.deposit } };
+    if (!window.RUFDocs.open(window.RUFDocs.quotation(d))) A.toast('Allow pop-ups for this site to open the document');
   }
 
   // ============================================================

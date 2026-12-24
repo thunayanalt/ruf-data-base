@@ -86,6 +86,20 @@ window.RUFDocs = (() => {
     return page('Payment statement ' + inv.number, b + foot());
   }
 
+  function quotation(d) {
+    const t = d.totals, q = d.quote, bal = (Number(t.total) || 0) - (Number(t.deposit) || 0);
+    let b = head(d, 'Quotation', 'عرض سعر', [[L('Quotation No.', 'رقم عرض السعر'), esc(q.number) + (q.version > 1 ? ' · v' + esc(q.version) : '')], [L('Date', 'التاريخ'), fmt(q.date)], [L('Valid until', 'صالح حتى'), fmt(q.validUntil)]]);
+    if (q.note) b += '<div class="note" style="margin-top:10px">' + esc(q.note) + '</div>';
+    b += '<table><tr><th>' + L('Description', 'الوصف') + '</th><th class="r">' + L('Qty', 'الكمية') + '</th><th>' + L('Unit', 'الوحدة') + '</th><th class="r">' + L('Unit price', 'سعر الوحدة') + '</th><th class="r">' + L('Total', 'الإجمالي') + '</th></tr>' +
+      d.items.map(it => '<tr><td>' + esc(it.desc) + '</td><td class="r">' + esc(it.qty) + '</td><td>' + esc(it.unit) + '</td><td class="r">' + num(it.price) + '</td><td class="r">' + num((parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0)) + '</td></tr>').join('') + '</table>';
+    b += '<div class="sum">' + (t.disc ? '<div class="kv"><span>' + L('Subtotal', 'المجموع الفرعي') + '</span><span>' + kwd(t.sub) + '</span></div><div class="kv"><span>' + L('Discount', 'الخصم') + '</span><span>− ' + kwd(t.disc) + '</span></div>' : '') +
+      '<div class="kv main"><span>' + L('Total', 'الإجمالي') + '</span><span>' + kwd(t.total) + '</span></div></div>';
+    const terms = [[L('Deposit ' + (q.depositPct || 0) + '% on approval', 'دفعة مقدمة'), kwd(t.deposit)], [L('Balance' + (q.balanceTerms ? ' ' + String(q.balanceTerms).toLowerCase() : ''), 'المبلغ المتبقي'), kwd(bal)]].concat(q.duration ? [[L('Estimated duration', 'المدة'), esc(q.duration)]] : []);
+    b += '<div class="meta" style="margin-top:18px"><div class="box"><h4>' + L('Payment terms', 'شروط الدفع') + '</h4>' + terms.map(l => '<div class="kv"><span>' + l[0] + '</span><span style="white-space:nowrap">' + l[1] + '</span></div>').join('') + '</div>' +
+      '<div class="box">' + (q.included ? '<h4>' + L('Included', 'يشمل') + '</h4><div>' + esc(q.included) + '</div>' : '') + (q.excluded ? '<h4 style="margin-top:' + (q.included ? '10px' : '0') + '">' + L('Not included', 'لا يشمل') + '</h4><div>' + esc(q.excluded) + '</div>' : '') + (!q.included && !q.excluded ? '<h4>' + L('Notes', 'ملاحظات') + '</h4><div style="color:#8B8680">—</div>' : '') + '</div></div>';
+    return page('Quotation ' + q.number, b + foot());
+  }
+
   // Opens the sheet in a new tab; the person prints or saves it as a PDF from there.
   function open(html) {
     const w = window.open('', '_blank');
@@ -93,5 +107,5 @@ window.RUFDocs = (() => {
     w.document.open(); w.document.write(html); w.document.close();
     return true;
   }
-  return { invoice, statement, open, STATUS, kwd, fmt };
+  return { invoice, statement, quotation, open, STATUS, kwd, fmt };
 })();
