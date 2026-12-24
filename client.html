@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F4EF">
-<link rel="stylesheet" href="css/app.css?v=2026.12.28">
+<link rel="stylesheet" href="css/app.css?v=2026.12.29">
 <style>
   body { display: block; background: var(--bg); }
   .cp { max-width: 860px; margin: 0 auto; padding: 22px 18px 70px; }
@@ -186,8 +186,8 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="js/config.js?v=2026.12.28"></script>
-  <script src="js/docs.js?v=2026.12.28"></script>
+  <script src="js/config.js?v=2026.12.29"></script>
+  <script src="js/docs.js?v=2026.12.29"></script>
   <script>
   (() => {
     const CFG = window.RUF_CONFIG; firebase.initializeApp(CFG.firebase); const db = firebase.firestore();
@@ -352,7 +352,7 @@
           '<div class="np-summary-card"><div class="np-sum-row" style="border-top:none;"><span>Contract total</span><span>' + kwd(pay.total) + '</span></div><div class="np-sum-row"><span>Paid</span><span>' + kwd(pay.paid) + '</span></div><div class="np-sum-row q-total"><span>Remaining</span><span>' + kwd(pay.remaining) + '</span></div></div>' +
           '<div class="pay-bar"><i style="width:' + Math.round(pay.pct) + '%"></i></div>' +
           ((iv.payments || []).length ? '<div class="cp-title-sm" style="margin-top:16px;margin-bottom:2px;">Payments received</div>' + iv.payments.map((x, i) => '<div class="pay-line"><div>' + esc(x.note || (i === 0 ? 'Deposit' : 'Payment ' + (i + 1))) + '<div class="cp-sub" style="font-size:12px;">' + fmt(x.date) + (x.method ? ' · ' + esc(x.method) : '') + '</div></div><b>' + kwd(x.amount) + '</b></div>').join('') : '') +
-          '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;"><button class="btn-secondary" onclick="openDoc(\'statement\')">Payment statement</button><button class="btn-primary" onclick="openDoc(\'invoice\')">View invoice</button></div></div>';
+          '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;"><button class="btn-secondary" onclick="openDoc(\'statement\')">Payment request</button><button class="btn-primary" onclick="openDoc(\'invoice\')">View invoice</button></div></div>';
       }
 
       // other shared files
