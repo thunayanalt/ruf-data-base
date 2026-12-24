@@ -1071,7 +1071,7 @@
   const portalInvoice = p => (p.invoice && p.invoice.status === 'sent' && p.quote) ? docData(p) : null;
   function tabInvoice() {
     const p = project();
-    if (!p.quote || !qTotals(p.quote).total) return '<div class="empty">Fill in the quotation first. The invoice and the payment statement are made from it. <span class="link" onclick="location.hash=\'#/project/' + p.id + '/quote\'">Open quotation</span></div>';
+    if (!p.quote || !qTotals(p.quote).total) return '<div class="empty">Fill in the quotation first. The invoice and the payment request are made from it. <span class="link" onclick="location.hash=\'#/project/' + p.id + '/quote\'">Open quotation</span></div>';
     if (!p.invoice) p.invoice = newInvoice(); if (!Array.isArray(p.payments)) p.payments = [];
     const inv = p.invoice, q = p.quote, t = qTotals(q), sent = inv.status === 'sent';
     let html = '<div class="q-layout"><div class="q-main"><div class="q-head"><div><div class="q-title">Invoice <span>' + esc(inv.number) + '</span></div><div class="q-sub">From quotation ' + esc(q.number) + ' · ' + (sent ? 'Sent to client ' + A.fmtLong(inv.sentAt.slice(0, 10)) : 'Only the team can see it') + '</div></div><span class="q-status ' + (sent ? 'accepted' : 'draft') + '">' + (sent ? 'Sent to client' : 'Draft') + '</span></div>';
@@ -1088,9 +1088,9 @@
       '</div>' + (p.payments.length ? '' : '<div class="small" style="padding:4px 2px 8px;">No payments yet.</div>') + '<div class="q-add" onclick="app.V.pAdd()">+ Add payment</div></div></div>';
     html += '<div class="q-side"><div class="np-summary-card"><div class="ip-head">Payment statement</div><div class="np-sum-row"><span>Contract total</span><span id="iTotal">—</span></div><div class="np-sum-row"><span>Total paid</span><span id="iPaid">—</span></div><div class="np-sum-row"><span>Paid</span><span id="iPct">—</span></div><div class="np-sum-row q-total"><span>Remaining</span><span id="iRemaining">—</span></div>' +
       '<div class="pay-bar"><i id="iBar"></i></div><div style="margin-top:10px;"><span class="pay-pill" id="iStatus"></span></div></div>' +
-      '<div class="np-summary-card"><div class="ip-head">Send to client</div><div class="small" style="line-height:1.5;">' + (sent ? 'The client sees the invoice and the payment statement on their page. Save after any change and their copy updates.' : 'Check it here first. When it is final, send it: the invoice and the payment statement appear on the client\'s page.') + '</div></div>' +
+      '<div class="np-summary-card"><div class="ip-head">Send to client</div><div class="small" style="line-height:1.5;">' + (sent ? 'The client sees the invoice and the payment request on their page. Save after any change and their copy updates.' : 'Check it here first. When it is final, send it: the invoice and the payment request appear on the client\'s page.') + '</div></div>' +
       '<button class="btn-primary np-create" onclick="app.V.iSend()">' + (sent ? 'Save and update client copy' : 'Send to client') + '</button>' +
-      '<button class="btn-secondary np-cancel" onclick="app.V.iPrint(\'invoice\')">Invoice · Preview / PDF</button><button class="btn-secondary np-cancel" onclick="app.V.iPrint(\'statement\')">Payment statement · Preview / PDF</button>' +
+      '<button class="btn-secondary np-cancel" onclick="app.V.iPrint(\'invoice\')">Invoice · Preview / PDF</button><button class="btn-secondary np-cancel" onclick="app.V.iPrint(\'statement\')">Payment request · Preview / PDF</button>' +
       (sent ? '<div class="small" style="text-align:center;margin-top:4px;"><span class="link" onclick="app.V.iUnsend()">Hide from client</span></div>' : '<button class="btn-secondary np-cancel" onclick="app.V.iSave()">Save draft</button>') + '</div></div>';
     return html;
   }
@@ -1114,7 +1114,7 @@
     if (!String(inv.number || '').trim()) { A.toast('Add an invoice number first'); return; }
     const before = inv.sentPaid || 0;
     inv.status = 'sent'; if (first) inv.sentAt = A.nowISO(); inv.sentPaid = y.paid;
-    if (first) clientNote(p, 'Invoice ' + inv.number + ' and your payment statement are ready', 'invoice');
+    if (first) clientNote(p, 'Invoice ' + inv.number + ' and your payment request are ready', 'invoice');
     else if (y.paid > before + 0.0005) clientNote(p, 'Payment received: ' + A.kwd(y.paid - before) + '. Remaining: ' + A.kwd(y.remaining), 'invoice');
     await A.saveProject(p, { invoice: inv, payments: p.payments });
     await syncPortal(p);
