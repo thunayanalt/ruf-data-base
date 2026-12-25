@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F4EF">
-<link rel="stylesheet" href="css/app.css?v=2026.12.31">
+<link rel="stylesheet" href="css/app.css?v=2027.01.01">
 <style>
   body { display: block; background: var(--bg); }
   .cp { max-width: 860px; margin: 0 auto; padding: 22px 18px 70px; }
@@ -186,8 +186,8 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="js/config.js?v=2026.12.31"></script>
-  <script src="js/docs.js?v=2026.12.31"></script>
+  <script src="js/config.js?v=2027.01.01"></script>
+  <script src="js/docs.js?v=2027.01.01"></script>
   <script>
   (() => {
     const CFG = window.RUF_CONFIG; firebase.initializeApp(CFG.firebase); const db = firebase.firestore();
@@ -315,7 +315,7 @@
       if (qOpen) {
         const t = q.totals;
         let qh = '<div class="td-block" id="quote"><div class="td-head"><span class="td-num">#</span><span class="td-title">Review quotation ' + esc(q.number) + '</span><span class="td-meta">version ' + q.version + ' · valid until ' + fmt(q.validUntil) + '</span></div>' + (q.note ? '<div style="font-size:13.5px;margin-bottom:10px;line-height:1.5;">' + esc(q.note) + '</div>' : '') + quoteTable(q, t) +
-          '<div class="cp-sub" style="margin-top:12px;"><b>Included:</b> ' + esc(q.included) + '<br><b>Not included:</b> ' + esc(q.excluded) + '<br><b>Estimated duration:</b> ' + esc(q.duration) + '</div>';
+          '<div class="cp-sub" style="margin-top:12px;"><b>Included:</b> ' + esc(q.included) + '<br><b>Not included:</b> ' + esc(q.excluded) + '<br><b>Estimated duration:</b> ' + esc(q.duration) + (q.warranty ? '<br><b>Warranty:</b> ' + esc(q.warranty) + (q.warrantyElec && q.warrantyElec !== 'none' ? ' · electrical items ' + esc(q.warrantyElec) : '') : '') + '</div>';
         qh += '<div style="margin-top:10px;"><span class="link" style="font-size:13px;" onclick="openQuote()">Open quotation as PDF</span></div>';
         if (done.quote) qh += '<div class="ok-msg">Thank you — your response was sent to the team.</div>';
         else qh += '<div style="margin-top:14px;"><textarea id="qComment" rows="2" placeholder="Anything you\'d like changed? (optional)"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;"><button class="btn-secondary" onclick="quoteDecision(\'changes\')">Request changes</button><button class="btn-primary" onclick="quoteDecision(\'accepted\')">Accept quotation</button></div></div>';
