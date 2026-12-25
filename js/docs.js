@@ -31,6 +31,15 @@ window.RUFDocs = (() => {
     ['Natural wood, veneer and stone vary slightly in colour and grain.', 'الأخشاب الطبيعية والقشرة والرخام تختلف قليلاً في اللون والتعريق.'],
     ['The warranty does not cover water damage, misuse or changes made by others.', 'لا يشمل الضمان أضرار المياه أو سوء الاستخدام أو التعديلات من أطراف أخرى.'],
     ['All items remain the property of RUF Projects until paid in full.', 'تبقى جميع البنود ملكاً لشركة رف حتى سداد كامل المبلغ.']];
+  const DUR = { '3 months': '3 أشهر', '6 months': '6 أشهر', '1 year': 'سنة واحدة', '2 years': 'سنتان', '3 years': '3 سنوات', '5 years': '5 سنوات', '10 years': '10 سنوات' };
+  const durAr = v => DUR[v] || esc(v);
+  // Warranty is chosen on every quotation; electrical items carry their own. These lines are always printed after the terms.
+  const warrantyLines = q => {
+    const w = String(q.warranty || '').trim(), e = String(q.warrantyElec || '').trim(), out = [];
+    if (w) out.push(L('Warranty: ' + w + ' on workmanship and materials, from the handover date.', 'الضمان: ' + durAr(w) + ' على المصنعية والمواد من تاريخ التسليم.'));
+    if (e && e !== 'none') out.push(L('Electrical items (lights, drivers, switches, motors) have a separate warranty of ' + e + ' from the handover date.', 'الأجهزة الكهربائية (الإضاءة، المحولات، المفاتيح، المحركات) لها ضمان منفصل لمدة ' + durAr(e) + ' من تاريخ التسليم.'));
+    return out;
+  };
   const defaultTerms = dep => TERMS(dep || 50).map(x => x[0]);
   const CONTACT = '<span class="num">@rufprojects</span>  |  <span class="num">' + COMPANY.phone + '</span>  |  <span class="num">info@ruf-partners.com</span>  |  ';
 
@@ -108,6 +117,7 @@ window.RUFDocs = (() => {
     b += steps([[L('Approve', 'الموافقة'), L('Sign below or approve online.', 'وقّع أدناه أو وافق عبر الرابط.')], [L('Pay the deposit', 'دفع المقدم'), L(dep + ' — ' + num(t.deposit) + ' KWD', dep + ' — ' + num(t.deposit) + ' د.ك')], [L('We start', 'نبدأ العمل'), q.duration ? L('Ready in about ' + q.duration + '.', 'المدة المتوقعة: ' + esc(q.duration)) : L('We confirm your schedule.', 'نؤكد لك الجدول الزمني.')]]);
     const custom = q.terms != null && String(q.terms).trim() && String(q.terms).trim() !== defaultTerms(q.depositPct).join('\n');
     const tl = custom ? String(q.terms).split('\n').map(x => x.trim()).filter(Boolean).map(x => esc(x)) : (q.terms != null && !String(q.terms).trim() ? [] : TERMS(q.depositPct || 50).map(x => L(x[0], x[1])));
+    warrantyLines(q).forEach(x => tl.push(x));
     if (tl.length) b += '<div class="terms"><h4>' + L('Terms & conditions', 'الشروط والأحكام') + '</h4><ol>' + tl.map(x => '<li>' + x + '</li>').join('') + '</ol></div>';
     return page('Quotation ' + q.number, b);
   }
