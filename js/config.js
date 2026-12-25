@@ -24,7 +24,7 @@ window.RUF_CONFIG = {
   companyName: "RUF",
 
   // 3b) Commercial licence number, printed at the bottom of quotations, invoices and payment requests. Leave empty to hide it.
-  commercialLicence: "",
+  commercialLicence: "496709",
 
   // 4) Optional — n8n webhook for WhatsApp / email delivery. Leave empty for now.
   n8nWebhookUrl: "",
