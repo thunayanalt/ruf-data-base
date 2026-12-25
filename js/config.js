@@ -23,6 +23,9 @@ window.RUF_CONFIG = {
   // 3) Company name shown in the sidebar and on client pages.
   companyName: "RUF",
 
+  // 3b) Commercial licence number, printed at the bottom of quotations, invoices and payment requests. Leave empty to hide it.
+  commercialLicence: "",
+
   // 4) Optional — n8n webhook for WhatsApp / email delivery. Leave empty for now.
   n8nWebhookUrl: "",
 
