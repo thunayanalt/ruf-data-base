@@ -19,9 +19,9 @@ window.RUFDocs = (() => {
     im.src = logo;
   } catch (e) { /* keep the link */ }
 
-  // Three views, chosen with the buttons on the sheet: English, Arabic, or Arabic with English beside it.
+  // One template only: Arabic first, English beside it, on every sheet.
   // Invoices and payment requests always carry Arabic (Kuwait requires Arabic on invoices; a second language may sit beside it).
-  const L = (en, ar) => '<span class="ar">' + ar + '</span><span class="en">' + esc(en) + '</span>';
+  const L = (en, ar) => '<span class="ar">' + ar + '</span><span class="en"><bdi>' + esc(en) + '</bdi></span>';
   const LICENCE = String(((window.RUF_CONFIG || {}).commercialLicence) || '').trim();
   const TERMS = dep => [
     ['A deposit of ' + dep + '% confirms the order. It is not refundable once production has started.', 'دفعة مقدمة بنسبة ' + dep + '% لتأكيد الطلب، وهي غير مستردة بعد بدء التصنيع.'],
@@ -74,7 +74,7 @@ window.RUFDocs = (() => {
     '.steps{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border:1px solid #CFCBC3}.steps div{padding:8px 10px;border-inline-end:1px solid #CFCBC3;display:flex;gap:9px;align-items:flex-start}.steps div:last-child{border-inline-end:0}' +
     '.steps b{flex:0 0 20px;height:20px;background:#1D1918;color:#fff;font-size:10.5px;display:flex;align-items:center;justify-content:center}.steps span.t{font-weight:700;display:block}.steps span.d{color:#6F6A63;font-size:10px;display:block;margin-top:1px}' +
     '.terms{margin-top:12px;border:1px solid #CFCBC3}.terms h4{margin:0;background:#F4F2EE;border-bottom:1px solid #CFCBC3;padding:5px 7px;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}html[lang=ar] .terms h4{letter-spacing:0}.terms ol{margin:0;padding:6px 26px 7px;font-size:10px;color:#4F4A44}.terms li{margin:1.5px 0}' +
-    '.sign .stamp{height:62px}.lic{margin-top:2px}html[data-mode=bi] .actions .en{display:none}html[data-mode=bi] .items td .en,html[data-mode=bi] .notes li .en,html[data-mode=bi] .terms li .en,html[data-mode=bi] .pill .en{display:block;margin:1px 0 0;text-align:inherit}.items td.c{white-space:nowrap}html[data-mode=bi] .k{white-space:nowrap}html[data-mode=bi] .two .side .k{width:58%}html[data-mode=bi] .meta td.k{width:54%}html[data-mode=bi] .tot .k{width:60%}html[data-mode=bi] .doc{width:52%}' +
+    'html[data-mode=bi] .steps .en{display:block;margin:1px 0 0}.sign .stamp{height:62px}.lic{margin-top:2px}html[data-mode=bi] .actions .en{display:none}html[data-mode=bi] .items td .en,html[data-mode=bi] .notes li .en,html[data-mode=bi] .terms li .en,html[data-mode=bi] .pill .en{display:block;margin:1px 0 0;text-align:inherit}.items td.c{white-space:nowrap}html[data-mode=bi] .k{white-space:nowrap}html[data-mode=bi] .two .side .k{width:58%}html[data-mode=bi] .meta td.k{width:54%}html[data-mode=bi] .tot .k{width:60%}html[data-mode=bi] .doc{width:52%}' +
     '.sign{display:grid;grid-template-columns:1.4fr 1.5fr 1fr;gap:0 34px;margin-top:26px}.sign div{border:1px solid #CFCBC3;height:34px;padding:3px 6px;color:#8B8680;font-size:9.5px}.sign div:nth-child(2){margin-inline-start:-34px;border-inline-start:0}' +
     '.foot{margin-top:16px;padding-top:7px;border-top:1px solid #CFCBC3;color:#6F6A63;font-size:9.5px;text-align:center;white-space:pre-wrap}' +
     '.actions{max-width:794px;margin:14px auto 0;padding:0 36px;display:flex;gap:8px;justify-content:flex-end;font-size:12.5px}.actions button{font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid #1D1918;background:#1D1918;color:#fff;cursor:pointer}.actions button.sec{background:#fff;color:#1D1918}' +
@@ -94,11 +94,11 @@ window.RUFDocs = (() => {
   const foot = () => '<div class="foot">' + CONTACT + L('Kuwait', 'الكويت') + (LICENCE ? '<div class="lic">' + L('Commercial licence No.', 'رقم الترخيص التجاري') + ' <span class="num">' + esc(LICENCE) + '</span></div>' : '') + '</div>';
   const notes = (items, lead) => '<div class="notes"><h4>' + L('Notes', 'ملاحظات') + '</h4>' + (lead ? '<p>' + esc(lead) + '</p>' : '') + '<ul>' + items.map(x => '<li>' + x + '</li>').join('') + '</ul></div>';
   const steps = list => '<div class="steps">' + list.map((x, i) => '<div><b>' + (i + 1) + '</b><span><span class="t">' + x[0] + '</span><span class="d">' + x[1] + '</span></span></div>').join('') + '</div>';
-  // fiscal = invoice / payment request: Arabic is always shown (alone, or with English beside it)
-  const page = (title, body, fiscal) => '<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>' + esc(title) + '</title><style>' + CSS + '</style>' +
-    '<script>var FISCAL=' + (fiscal ? 'true' : 'false') + ';function setLang(m){if(FISCAL&&m==="en")m="bi";var h=document.documentElement;h.setAttribute("data-mode",m);h.lang=m==="en"?"en":"ar";h.dir=m==="en"?"ltr":"rtl";var b=document.querySelectorAll(".lang button");for(var i=0;i<b.length;i++)b[i].className=b[i].getAttribute("data-l")===m?"on":"";try{localStorage.setItem(FISCAL?"ruf_doc_lang_f":"ruf_doc_lang",m)}catch(e){}}' +
-    'document.addEventListener("DOMContentLoaded",function(){var m=null;try{m=localStorage.getItem(FISCAL?"ruf_doc_lang_f":"ruf_doc_lang")}catch(e){}setLang(m==="ar"||m==="bi"||m==="en"?m:(FISCAL?"bi":"en"))});<\/script></head><body>' +
-    '<div class="actions"><div class="lang">' + (fiscal ? '' : '<button data-l="en" onclick="setLang(\'en\')">English</button>') + '<button data-l="ar" onclick="setLang(\'ar\')">عربي</button><button data-l="bi" onclick="setLang(\'bi\')">عربي + English</button></div><button class="sec" onclick="window.close()">' + L('Close', 'إغلاق') + '</button><button onclick="window.print()">' + L('Print / Save as PDF', 'طباعة / حفظ PDF') + '</button></div><div class="sheet">' + body + sign(fiscal) + foot() + '</div></body></html>';
+  // One template for every sheet: Arabic first with English beside it. fiscal = invoice / payment request (adds the stamp block).
+  const BI = 'html[data-mode=bi] .steps .en{display:block;margin:1px 0 0}';
+  const page = (title, body, fiscal) => '<!DOCTYPE html><html lang="ar" dir="rtl" data-mode="bi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>' + esc(title) + '</title><style>' + CSS + BI + '</style>' +
+    '<script>document.addEventListener("DOMContentLoaded",function(){var h=document.documentElement;h.setAttribute("data-mode","bi");h.lang="ar";h.dir="rtl"});<\/script></head><body>' +
+    '<div class="actions"><div class="lang"></div><button class="sec" onclick="window.close()">' + L('Close', 'إغلاق') + '</button><button onclick="window.print()">' + L('Print / Save as PDF', 'طباعة / حفظ PDF') + '</button></div><div class="sheet">' + body + sign(fiscal) + foot() + '</div></body></html>';
   const statusPill = pay => '<span class="pill ' + esc(pay.status) + '">' + L(STATUS[pay.status][0], STATUS[pay.status][1]) + '</span>';
   const pct = pay => (Math.round(pay.pct * 10) / 10) + '%';
   const itemsTable = items => '<table class="items"><tr><th>' + L('Description', 'الوصف') + '</th><th class="c">' + L('Qty', 'الكمية') + '</th><th class="c">' + L('Unit', 'الوحدة') + '</th><th class="c">' + L('Price (KWD)', 'السعر (د.ك)') + '</th><th class="c">' + L('Total (KWD)', 'الإجمالي (د.ك)') + '</th></tr>' +
@@ -112,11 +112,11 @@ window.RUFDocs = (() => {
       L('Summary', 'الملخص'), [[L('Total (KWD)', 'الإجمالي (د.ك)'), num(t.total)], [L('Deposit ' + dep, 'دفعة مقدمة ' + dep), num(t.deposit)], [L('Balance', 'المتبقي'), num(bal)]].concat(q.duration ? [[L('Duration', 'المدة'), esc(q.duration)]] : []));
     b += itemsTable(d.items);
     const ns = [L('Prices in Kuwaiti Dinar (KWD).', 'الأسعار بالدينار الكويتي.'), L('This quotation is valid until ' + fmt(q.validUntil) + '.', 'عرض السعر ساري حتى ' + fmt(q.validUntil) + '.')]
-      .concat(q.included ? ['<b>' + L('Included', 'يشمل') + ':</b> ' + esc(q.included)] : []).concat(q.excluded ? ['<b>' + L('Not included', 'لا يشمل') + ':</b> ' + esc(q.excluded)] : []);
+      .concat(q.included ? ['<b>' + L('Included:', 'يشمل:') + '</b> <bdi>' + esc(q.included) + '</bdi>'] : []).concat(q.excluded ? ['<b>' + L('Not included:', 'لا يشمل:') + '</b> <bdi>' + esc(q.excluded) + '</bdi>'] : []);
     b += '<div class="end">' + notes(ns, q.note) + totTable(sumRows(t).concat([[L('Total (KWD)', 'الإجمالي (د.ك)'), num(t.total), 1]])) + '</div>';
-    b += steps([[L('Approve', 'الموافقة'), L('Sign below or approve online.', 'وقّع أدناه أو وافق عبر الرابط.')], [L('Pay the deposit', 'دفع المقدم'), L(dep + ' — ' + num(t.deposit) + ' KWD', dep + ' — ' + num(t.deposit) + ' د.ك')], [L('We start', 'نبدأ العمل'), q.duration ? L('Ready in about ' + q.duration + '.', 'المدة المتوقعة: ' + esc(q.duration)) : L('We confirm your schedule.', 'نؤكد لك الجدول الزمني.')]]);
+    b += steps([[L('Approve', 'الموافقة'), L('Sign below or approve online.', 'وقّع أدناه أو وافق عبر الرابط.')], [L('Pay the deposit', 'دفع المقدم'), L(dep + ' — ' + num(t.deposit) + ' KWD', dep + ' — ' + num(t.deposit) + ' د.ك')], [L('We start', 'نبدأ العمل'), q.duration ? L('Ready in about ' + q.duration + '.', 'المدة المتوقعة: <bdi>' + esc(q.duration) + '</bdi>') : L('We confirm your schedule.', 'نؤكد لك الجدول الزمني.')]]);
     const custom = q.terms != null && String(q.terms).trim() && String(q.terms).trim() !== defaultTerms(q.depositPct).join('\n');
-    const tl = custom ? String(q.terms).split('\n').map(x => x.trim()).filter(Boolean).map(x => esc(x)) : (q.terms != null && !String(q.terms).trim() ? [] : TERMS(q.depositPct || 50).map(x => L(x[0], x[1])));
+    const tl = custom ? String(q.terms).split('\n').map(x => x.trim()).filter(Boolean).map(x => '<bdi>' + esc(x) + '</bdi>') : (q.terms != null && !String(q.terms).trim() ? [] : TERMS(q.depositPct || 50).map(x => L(x[0], x[1])));
     warrantyLines(q).forEach(x => tl.push(x));
     if (tl.length) b += '<div class="terms"><h4>' + L('Terms & conditions', 'الشروط والأحكام') + '</h4><ol>' + tl.map(x => '<li>' + x + '</li>').join('') + '</ol></div>';
     return page('Quotation ' + q.number, b);
