@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F4EF">
-<link rel="stylesheet" href="css/app.css?v=2027.01.02">
+<link rel="stylesheet" href="css/app.css?v=2027.01.06">
 <style>
   body { display: block; background: var(--bg); }
   .cp { max-width: 860px; margin: 0 auto; padding: 22px 18px 70px; }
@@ -186,8 +186,8 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="js/config.js?v=2027.01.02"></script>
-  <script src="js/docs.js?v=2027.01.02"></script>
+  <script src="js/config.js?v=2027.01.06"></script>
+  <script src="js/docs.js?v=2027.01.06"></script>
   <script>
   (() => {
     const CFG = window.RUF_CONFIG; firebase.initializeApp(CFG.firebase); const db = firebase.firestore();
@@ -204,7 +204,17 @@
     const PLAY_ICON = '<svg class="play-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
     const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
     const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-    let P = null; const done = {}; let showAllUpdates = false; let lastSeen = null;
+    let P = null; const done = {}; let showAllUpdates = false; let lastSeen = null; let selQ = null;
+    // Several quotations on one project: the page shows one at a time; the client picks which with the buttons at the top.
+    const Q_WORD = { sent: 'to review', accepted: 'accepted', changes: 'changes asked' };
+    function applyQuote() {
+      if (!P || !Array.isArray(P.quotes) || P.quotes.length < 2) return;
+      const pick = P.quotes.find(x => x.id === selQ) || P.quotes.find(x => x.quote && x.quote.status === 'sent') || P.quotes[0];
+      selQ = pick.id; P.quote = pick.quote; P.invoice = pick.invoice || null;
+    }
+    const quotePicker = () => (!Array.isArray(P.quotes) || P.quotes.length < 2) ? '' : '<div class="cp-card" id="quotations"><div class="cp-title-sm">Your quotations</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' +
+      P.quotes.map(x => '<button class="' + (x.id === selQ ? 'btn-primary' : 'btn-secondary') + '" style="height:auto;padding:8px 14px;text-align:left;line-height:1.3;" onclick="pickQuote(\'' + x.id + '\')">' + esc(x.label || x.quote.number) + '<br><span style="font-size:12px;opacity:.75;font-weight:400;">' + esc(x.label ? x.quote.number + ' · ' : '') + kwd(x.quote.totals.total) + ' · ' + (done['q:' + x.quote.number] ? 'answered' : (Q_WORD[x.quote.status] || x.quote.status)) + '</span></button>').join('') + '</div></div>';
+    window.pickQuote = id => { selQ = id; applyQuote(); render(); };
     let toastT; const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
     const openedAt = Date.now();
     function hideSplash() { const wait = Math.max(0, 1300 - (Date.now() - openedAt)); setTimeout(() => { const s = $('splash'); s.classList.add('out'); setTimeout(() => s.remove(), 500); }, wait); }
@@ -246,7 +256,7 @@
       const pend = ctx.elevPending.filter(f => f.status === 'awaiting' && !done['f_' + f.id]);
       if (pend.length) items.push({ id: 'todo-drawings', todo: true, type: 'approval', text: pend.length === 1 ? 'Approve the drawing ' + esc(pend[0].title || 'waiting for you') + ' or ask for changes' : pend.length + ' drawings are waiting for your approval', go: 'todo' });
       if (ctx.clOpen && !ctx.c.clientConfirmedAt && !done.checklist) items.push({ id: 'todo-checklist', todo: true, type: 'todo', text: 'Fill in your section checklist' + (ctx.c.deadline ? ' by ' + fmt(ctx.c.deadline) : ''), go: 'todo' });
-      if (ctx.qOpen && !done.quote) items.push({ id: 'todo-quote', todo: true, type: 'todo', text: 'Review quotation ' + esc(ctx.q.number) + ' — ' + kwd(ctx.q.totals.total), go: 'todo' });
+      if (ctx.qOpen && !done['q:' + ctx.q.number]) items.push({ id: 'todo-quote', todo: true, type: 'todo', text: 'Review quotation ' + esc(ctx.q.number) + ' — ' + kwd(ctx.q.totals.total), go: 'todo' });
       (P.log || []).forEach(u => {
         let go = TARGET[u.type] === undefined ? null : TARGET[u.type];
         if (u.type === 'approval' && !pend.length) go = 'approved';      // the drawing is no longer waiting → show where it ended up
@@ -271,7 +281,7 @@
       if (!token) { $('cp').innerHTML = '<div class="empty">This link is missing its code. Please ask for the link again.</div>'; hideSplash(); return; }
       const snap = await db.collection('portal').doc(token).get();
       if (!snap.exists) { $('cp').innerHTML = '<div class="empty">This link is no longer valid. Please ask for a new one.</div>'; hideSplash(); return; }
-      P = snap.data();
+      P = snap.data(); applyQuote();
       try { lastSeen = localStorage.getItem('ruf_seen_' + token); localStorage.setItem('ruf_seen_' + token, new Date().toISOString()); } catch (e) { lastSeen = null; }
       render(); hideSplash();
     }
@@ -295,6 +305,7 @@
       const has = { todo: true, timeline: true, approved: hasApproved, files: !!other.length, invoice: !!P.invoice };
 
       // 1 · notifications (things to do first, then what's happened) — one line each, tap to jump
+      h += quotePicker();
       h += notifications({ elevPending, clOpen, c, qOpen, q, has });
 
       // 2 · timeline
@@ -317,7 +328,7 @@
         let qh = '<div class="td-block" id="quote"><div class="td-head"><span class="td-num">#</span><span class="td-title">Review quotation ' + esc(q.number) + '</span><span class="td-meta">version ' + q.version + ' · valid until ' + fmt(q.validUntil) + '</span></div>' + (q.note ? '<div style="font-size:13.5px;margin-bottom:10px;line-height:1.5;">' + esc(q.note) + '</div>' : '') + quoteTable(q, t) +
           '<div class="cp-sub" style="margin-top:12px;"><b>Included:</b> ' + esc(q.included) + '<br><b>Not included:</b> ' + esc(q.excluded) + '<br><b>Estimated duration:</b> ' + esc(q.duration) + (q.warranty ? '<br><b>Warranty:</b> ' + esc(q.warranty) + (q.warrantyElec && q.warrantyElec !== 'none' ? ' · electrical items ' + esc(q.warrantyElec) : '') : '') + '</div>';
         qh += '<div style="margin-top:10px;"><span class="link" style="font-size:13px;" onclick="openQuote()">Open quotation as PDF</span></div>';
-        if (done.quote) qh += '<div class="ok-msg">Thank you — your response was sent to the team.</div>';
+        if (done['q:' + q.number]) qh += '<div class="ok-msg">Thank you — your response was sent to the team.</div>';
         else qh += '<div style="margin-top:14px;"><textarea id="qComment" rows="2" placeholder="Anything you\'d like changed? (optional)"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;"><button class="btn-secondary" onclick="quoteDecision(\'changes\')">Request changes</button><button class="btn-primary" onclick="quoteDecision(\'accepted\')">Accept quotation</button></div></div>';
         todoBlocks.push(qh + '</div>');
       }
@@ -422,7 +433,7 @@
     };
     window.quoteDecision = async decision => {
       const comment = ($('qComment').value || '').trim();
-      try { await respond('quote', { decision, comment }); done.quote = true; render(); toast(decision === 'accepted' ? 'Accepted — thank you!' : 'Sent to the team'); } catch (e) { toast('Could not send: ' + e.message); }
+      try { await respond('quote', { decision, comment, number: P.quote.number }); done['q:' + P.quote.number] = true; render(); toast(decision === 'accepted' ? 'Accepted — thank you!' : 'Sent to the team'); } catch (e) { toast('Could not send: ' + e.message); }
     };
 
     // ---- change requests on approved items ----
