@@ -707,10 +707,11 @@
       await A.logActivity(p, pl.confirmed ? 'Client confirmed the checklist' : 'Client filled in checklist answers', 'client');
       clientNote(p, pl.confirmed ? 'You confirmed the checklist' : 'Your checklist answers were received', pl.confirmed ? 'approved' : 'info');
     } else if (r.type === 'quote' && p.quote) {
+      const other = pl.number && p.quote.number !== pl.number && (p.quotes || []).find(b => b.quote && b.quote.number === pl.number), swap = other ? activate(p, other.id) : null;
       p.quote.status = pl.decision === 'accepted' ? 'accepted' : 'changes';
       (p.quote.history = p.quote.history || []).unshift({ text: 'Version ' + p.quote.version + ' — ' + (pl.decision === 'accepted' ? 'accepted by client' : 'client requested changes') + (pl.comment ? ': ' + pl.comment : ''), by: 'client', at: r.at });
-      await A.saveProject(p, { quote: p.quote });
-      await A.logActivity(p, 'Quotation ' + (pl.decision === 'accepted' ? 'accepted by client' : 'changes requested by client') + (pl.comment ? ' — "' + pl.comment + '"' : ''), 'client');
+      await A.saveProject(p, Object.assign({ quote: p.quote }, swap || {}));
+      await A.logActivity(p, 'Quotation ' + p.quote.number + ' ' + (pl.decision === 'accepted' ? 'accepted by client' : 'changes requested by client') + (pl.comment ? ' — "' + pl.comment + '"' : ''), 'client');
       clientNote(p, pl.decision === 'accepted' ? 'You accepted quotation ' + p.quote.number : 'You asked for changes to the quotation', pl.decision === 'accepted' ? 'approved' : 'info');
     }
     await A.col('portalResponses').doc(id).update({ handled: true, handledBy: S.me.email, handledAt: A.nowISO() });
@@ -737,7 +738,7 @@
         if (approved) {
           if (item.kind === 'file') { const f = D.files.find(x => x.id === item.id); if (f) { f.status = 'declined'; A.bg(A.col('projects').doc(p.id).collection('files').doc(f.id).update({ status: 'declined' }), 'file status'); } }
           else if (item.kind === 'checklist' && p.checklist) { p.checklist.teamConfirmedAt = null; p.checklist.clientConfirmedAt = null; patch.checklist = p.checklist; }
-          else if (item.kind === 'quote' && p.quote) { p.quote.status = 'changes'; (p.quote.history = p.quote.history || []).unshift({ text: 'Version ' + p.quote.version + ' — change requested by client approved: ' + (pl.text || ''), by: S.me.email, at: A.nowISO() }); patch.quote = p.quote; }
+          else if (item.kind === 'quote' && p.quote) { const ob = item.id && p.quote.number !== item.id && (p.quotes || []).find(b => b.quote && b.quote.number === item.id); if (ob) Object.assign(patch, activate(p, ob.id)); p.quote.status = 'changes'; (p.quote.history = p.quote.history || []).unshift({ text: 'Version ' + p.quote.version + ' — change requested by client approved: ' + (pl.text || ''), by: S.me.email, at: A.nowISO() }); patch.quote = p.quote; }
         }
         A.saveProject(p, patch);
         A.logActivity(p, 'Change request ' + (approved ? 'approved' : 'declined') + ' by ' + A.firstName(S.me.email) + ' — ' + label + ': “' + (pl.text || '') + '”', approved ? 'checklist' : 'client');
@@ -936,18 +937,58 @@
   //  QUOTATION (admins & managers)
   // ============================================================
   function newQuote(p) {
-    const yr = new Date().getFullYear(); const n = S.projects.filter(x => x.quote).length + 1;
+    const yr = new Date().getFullYear(); const n = S.projects.reduce((t, x) => t + (x.quote ? 1 : 0) + (x.quotes || []).filter(b => b.quote).length, 0) + 1;
     return { number: (A.CFG.companyName || 'RUF') + '-Q-' + yr + '-' + String(n).padStart(3, '0'), version: 1, status: 'draft', validUntil: A.iso(A.addDays(A.today(), 7)), duration: '6 weeks from deposit',
       items: (p.products || []).map(x => ({ desc: x, qty: 1, unit: 'unit', price: '' })).concat([{ desc: 'Delivery & installation', qty: 1, unit: 'lot', price: '' }]),
       discount: 0, depositPct: 50, balanceTerms: 'On installation', included: 'Site measurement, 2D & 3D design, materials as specified, fabrication, delivery and installation.', warranty: '', warrantyElec: '', excluded: 'Electrical work, painting of surrounding walls, removal of existing furniture unless listed above.', note: '', history: [], sentAt: null };
   }
+  // ---- several quotations on one project ----
+  // The quotation being worked on lives in p.quote / p.costs / p.invoice / p.payments, as before. The others wait in p.quotes,
+  // each with its own costs, invoice and payments, and swap in when chosen. So every screen keeps working on "the" quotation.
+  const curId = p => p.qid || 'q1';
+  const bundleOf = p => ({ id: curId(p), label: p.qlabel || '', quote: p.quote || null, costs: p.costs || [], invoice: p.invoice || null, payments: p.payments || [] });
+  const allQuotes = p => [Object.assign(bundleOf(p), { active: true })].concat(p.quotes || []).filter(b => b.quote).sort((a, b) => String(a.quote.number).localeCompare(String(b.quote.number)));
+  function activate(p, id) {                // swaps another quotation in; returns what to save
+    const others = p.quotes || [], k = others.findIndex(b => b.id === id); if (k < 0) return null;
+    const t = others[k]; others[k] = bundleOf(p);
+    p.quotes = others; p.qid = t.id; p.qlabel = t.label || ''; p.quote = t.quote; p.costs = t.costs || []; p.invoice = t.invoice || null; p.payments = t.payments || [];
+    return { quotes: p.quotes, qid: p.qid, qlabel: p.qlabel, quote: p.quote, costs: p.costs, invoice: p.invoice, payments: p.payments };
+  }
+  const Q_WORD = { draft: 'draft', sent: 'sent', accepted: 'accepted', changes: 'changes asked' };
+  function quoteBar(p, canAdd) {
+    const all = allQuotes(p); if (all.length < 2 && !canAdd) return '';
+    return '<div class="qs-bar">' + (all.length > 1 ? all.map(b => '<button class="chip' + (b.active ? ' active' : '') + '"' + (b.active ? '' : ' onclick="app.V.quoteSwitch(\'' + b.id + '\')"') + '>' + esc(b.label || b.quote.number) + ' <span class="qs-st">· ' + (Q_WORD[b.quote.status] || b.quote.status) + '</span></button>').join('') : '') +
+      (canAdd ? '<button class="chip qs-add" onclick="app.V.quoteAddMenu()">+ Another quotation</button>' + (all.length > 1 && p.quote.status === 'draft' ? '<span class="link qs-del" onclick="app.V.quoteRemove()">Delete this draft</span>' : '') : '') + '</div>';
+  }
+  async function quoteSwitch(id) { const p = project(); clearTimeout(costTimer); const patch = activate(p, id); if (!patch) return; await A.saveProject(p, patch); refresh(); }
+  function quoteAddMenu() {
+    A.openModal('<div class="drawer-head"><div class="member-name">Another quotation</div></div><div class="drawer-body"><div style="font-size:13.5px;color:var(--muted);line-height:1.5;">Each quotation has its own number, prices, costs, invoice and payments, and the client answers each one separately. Copy this one to offer an option of the same job, or start blank for a separate job or extra work.</div></div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-secondary" onclick="app.V.quoteAdd(true)">Copy this one</button><button class="btn-primary" onclick="app.V.quoteAdd(false)">Start blank</button></div>');
+  }
+  async function quoteAdd(copy) {
+    const p = project(); clearTimeout(costTimer); A.closeModal();
+    const old = bundleOf(p), nq = newQuote(p);
+    if (copy && old.quote) { const c = JSON.parse(JSON.stringify(old.quote)); ['items', 'discount', 'depositPct', 'balanceTerms', 'included', 'excluded', 'warranty', 'warrantyElec', 'duration', 'note', 'terms'].forEach(k => { if (c[k] !== undefined) nq[k] = c[k]; }); }
+    p.quotes = (p.quotes || []).concat([old]); p.qid = 'q' + A.uid(); p.qlabel = ''; p.quote = nq; p.costs = copy ? JSON.parse(JSON.stringify(old.costs)) : []; p.invoice = null; p.payments = [];
+    await A.saveProject(p, { quotes: p.quotes, qid: p.qid, qlabel: p.qlabel, quote: p.quote, costs: p.costs, invoice: null, payments: [] });
+    refresh(); A.toast('New quotation ' + nq.number); const el = $('qLabel'); if (el) el.focus();
+  }
+  function quoteRemove() {
+    const p = project(); if (!p.quote || p.quote.status !== 'draft' || !(p.quotes || []).length) return;
+    A.confirmBox('Delete this draft quotation?', p.quote.number + ' and its costs will be removed. The other quotations stay.', 'Delete', async () => {
+      clearTimeout(costTimer); const gone = curId(p), patch = activate(p, p.quotes[0].id); p.quotes = p.quotes.filter(b => b.id !== gone); patch.quotes = p.quotes;
+      await A.saveProject(p, patch); refresh(); A.toast('Draft deleted');
+    }, true);
+  }
+  function quoteLabel(v) { const p = project(); p.qlabel = String(v || '').trim().slice(0, 60); A.saveProject(p, { qlabel: p.qlabel }); if (p.quote && p.quote.status !== 'draft') syncPortal(p); refresh(); }
   function tabQuote() {
     const p = project(); if (!p.quote) { p.quote = newQuote(p); }
     const q = p.quote; const locked = q.status === 'accepted';
     const st = { draft: ['draft', 'Draft'], sent: ['sent', 'Sent · waiting for client'], accepted: ['accepted', 'Accepted by client'], changes: ['sent', 'Client requested changes'] }[q.status] || ['draft', q.status];
-    let html = '<div class="q-layout"><div class="q-main"><div class="q-head"><div><div class="q-title">Quotation <span>' + esc(q.number) + '</span></div><div class="q-sub">Version ' + q.version + ' · ' + (q.sentAt ? 'Sent ' + A.fmtLong(q.sentAt.slice(0, 10)) : 'Not sent') + '</div></div><span class="q-status ' + st[0] + '">' + st[1] + '</span></div>';
+    let html = '<div class="q-layout"><div class="q-main">' + quoteBar(p, true) + '<div class="q-head"><div><div class="q-title">Quotation <span>' + esc(q.number) + '</span></div><div class="q-sub">Version ' + q.version + ' · ' + (q.sentAt ? 'Sent ' + A.fmtLong(q.sentAt.slice(0, 10)) : 'Not sent') + '</div></div><span class="q-status ' + st[0] + '">' + st[1] + '</span></div>';
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Details</div><div class="fld-row"><div class="fld"><label>Client</label><input type="text" value="' + attr(p.client) + '" readonly/></div><div class="fld"><label>Project</label><input type="text" value="' + attr(A.V.productsOf(p)) + '" readonly/></div></div>' +
-      '<div class="fld-row">' + A.dateField('qValid', 'Valid until', q.validUntil, { cb: 'app.V.qValid' }) + '<div class="fld"><label>Estimated duration</label><input type="text" value="' + attr(q.duration) + '" oninput="app.V.qSet(\'duration\',this.value)"/></div></div></div>';
+      '<div class="fld-row">' + A.dateField('qValid', 'Valid until', q.validUntil, { cb: 'app.V.qValid' }) + '<div class="fld"><label>Estimated duration</label><input type="text" value="' + attr(q.duration) + '" oninput="app.V.qSet(\'duration\',this.value)"/></div></div>' +
+      '<div class="fld"><label>Name of this quotation <span class="small">optional · the client sees it</span></label><input type="text" id="qLabel" maxlength="60" placeholder="e.g. Option A – oak, Kitchen, Extra shelves" value="' + attr(p.qlabel || '') + '" onchange="app.V.quoteLabel(this.value)"/></div></div>';
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Items</div><div class="q-table"><div class="q-thead"><div>Description</div><div>Qty</div><div>Unit</div><div>Unit price (KWD)</div><div>Total</div><div></div></div><div id="qRows">' +
       q.items.map((it, i) => '<div class="q-row"><input type="text" class="q-desc" value="' + attr(it.desc) + '" placeholder="Describe the item" oninput="app.V.qItem(' + i + ',\'desc\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-qty" value="' + attr(it.qty) + '" oninput="app.V.qItem(' + i + ',\'qty\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-unit" value="' + attr(it.unit) + '" oninput="app.V.qItem(' + i + ',\'unit\',this.value)"' + (locked ? ' readonly' : '') + '/><input type="text" class="q-price" value="' + attr(it.price) + '" placeholder="0.000" oninput="app.V.qItem(' + i + ',\'price\',this.value)"' + (locked ? ' readonly' : '') + '/><div class="q-line-total">0.000</div>' + (locked ? '<div></div>' : '<div class="q-del" onclick="app.V.qRemove(' + i + ')" title="Remove">&times;</div>') + '</div>' + itemCost(p, it, i, locked)).join('') + '</div></div>' + (locked ? '' : '<div class="q-add" onclick="app.V.qAdd()">+ Add item</div>') + '</div>';
     html += costCard(p);
@@ -1048,12 +1089,13 @@
   function portalLink(p) { const base = A.publicUrl().replace(/index\.html$/, ''); return base + (base.endsWith('/') ? '' : '/') + 'client.html?t=' + p.portalToken; }
   function syncPortal(p) {
     if (!p.portalToken) return Promise.resolve();
-    const q = p.quote && p.quote.status !== 'draft' ? { number: p.quote.number, version: p.quote.version, status: p.quote.status, validUntil: p.quote.validUntil, duration: p.quote.duration, items: p.quote.items, discount: p.quote.discount, depositPct: p.quote.depositPct, balanceTerms: p.quote.balanceTerms, included: p.quote.included, excluded: p.quote.excluded, note: p.quote.note || '', terms: p.quote.terms == null ? null : p.quote.terms, warranty: p.quote.warranty || '', warrantyElec: p.quote.warrantyElec || '', totals: qTotals(p.quote) } : null;
+    const pqOf = x => x && x.status !== 'draft' ? { number: x.number, version: x.version, status: x.status, validUntil: x.validUntil, duration: x.duration, items: x.items, discount: x.discount, depositPct: x.depositPct, balanceTerms: x.balanceTerms, included: x.included, excluded: x.excluded, note: x.note || '', terms: x.terms == null ? null : x.terms, warranty: x.warranty || '', warrantyElec: x.warrantyElec || '', totals: qTotals(x) } : null;
+    const q = pqOf(p.quote), sentAll = allQuotes(p).filter(b => b.quote.status !== 'draft').map(b => ({ id: b.id, label: b.label || '', quote: pqOf(b.quote), invoice: portalInvoice(Object.assign({}, p, { quote: b.quote, costs: b.costs, invoice: b.invoice, payments: b.payments })) }));
     const snap = {
       projectId: p.id, company: A.CFG.companyName || 'RUF', client: p.client, products: p.products || [], description: p.description || '', stage: p.status === 'done' ? 4 : (p.stage || 0), status: p.status,
       files: (D.project && D.project.id === p.id ? D.files : []).filter(f => f.shared).map(f => ({ id: f.id, name: f.name, title: title(f), url: f.url, thumbUrl: f.thumbUrl || null, folder: pathLabel(p, f.folderId) || '', status: f.status || null, isElevation: rootOf(p, f.folderId) === '2d' })),
       checklist: p.checklist && p.checklist.sentAt ? { sections: p.checklist.sections, options: p.checklist.options || A.CHECKLIST_OPTIONS, deadline: p.checklist.deadline, clientConfirmedAt: p.checklist.clientConfirmedAt, teamConfirmedAt: p.checklist.teamConfirmedAt } : null,
-      quote: q, invoice: portalInvoice(p), updatedAt: A.nowISO(),
+      quote: q, invoice: portalInvoice(p), quotes: sentAll.length > 1 ? sentAll : null, updatedAt: A.nowISO(),
       start: p.start || null, handover: p.handover || null, phases: p.phases || null,
       log: (p.clientLog || []).slice().reverse(),
       changeRequests: (p.changeRequests || []).map(c => ({ id: c.id, at: c.at, item: c.item, text: c.text, status: c.status, decidedAt: c.decidedAt || null, reply: c.reply || '' })),
@@ -1096,7 +1138,7 @@
     if (!p.quote || !qTotals(p.quote).total) return '<div class="empty">Fill in the quotation first. The invoice and the payment request are made from it. <span class="link" onclick="location.hash=\'#/project/' + p.id + '/quote\'">Open quotation</span></div>';
     if (!p.invoice) p.invoice = newInvoice(); if (!Array.isArray(p.payments)) p.payments = [];
     const inv = p.invoice, q = p.quote, t = qTotals(q), sent = inv.status === 'sent';
-    let html = '<div class="q-layout"><div class="q-main"><div class="q-head"><div><div class="q-title">Invoice <span>' + esc(inv.number) + '</span></div><div class="q-sub">From quotation ' + esc(q.number) + ' · ' + (sent ? 'Sent to client ' + A.fmtLong(inv.sentAt.slice(0, 10)) : 'Only the team can see it') + '</div></div><span class="q-status ' + (sent ? 'accepted' : 'draft') + '">' + (sent ? 'Sent to client' : 'Draft') + '</span></div>';
+    let html = '<div class="q-layout"><div class="q-main">' + quoteBar(p, false) + '<div class="q-head"><div><div class="q-title">Invoice <span>' + esc(inv.number) + '</span></div><div class="q-sub">From quotation ' + esc(q.number) + ' · ' + (sent ? 'Sent to client ' + A.fmtLong(inv.sentAt.slice(0, 10)) : 'Only the team can see it') + '</div></div><span class="q-status ' + (sent ? 'accepted' : 'draft') + '">' + (sent ? 'Sent to client' : 'Draft') + '</span></div>';
     html += '<div class="np-card"><div class="np-step" style="font-size:14px;margin-bottom:14px;">Details</div><div class="fld-row"><div class="fld"><label>Invoice number</label><input type="text" value="' + attr(inv.number) + '" oninput="app.V.iSet(\'number\',this.value)"/></div>' +
       '<div class="fld"><label>Invoice date</label><input type="date" value="' + attr(inv.date || '') + '" onchange="app.V.iSet(\'date\',this.value)"/></div>' +
       '<div class="fld"><label>Delivery date</label><input type="date" id="iDelivery" value="' + attr(inv.delivery || '') + '" onchange="app.V.iSet(\'delivery\',this.value)"/></div></div>' +
@@ -1158,7 +1200,7 @@
   }
 
   Object.assign(A.V, { iSet, pSet, pAdd, pRemove, iSave, iSend, iUnsend, iPrint, iCalc });
-  Object.assign(A.V, { cToggle, qMargin, gMargin, cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
+  Object.assign(A.V, { cToggle, qMargin, gMargin, quoteSwitch, quoteAddMenu, quoteAdd, quoteRemove, quoteLabel, cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
     createChecklist, clEdit, clChoice, clAddSection, clRemoveSection, clDeadline, saveChecklist, sendChecklist, confirmChecklist, cancelChecklist, applyResponse, dismissResponse, decideChange, phaseChanged, toggleGroup, renderProjectGantt,
     qSet, qValid, qItem, qAdd, qRemove, qCalc, qSave, qSend, qNewVersion, qPrint, saveSettings, newPortalLink, deleteProject, reopenProject, syncPortal, portalLink });
 })();
