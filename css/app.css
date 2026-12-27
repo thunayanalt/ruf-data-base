@@ -2490,6 +2490,12 @@
 .gc-bar { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .gc-bar .qc-m { margin-left: auto; }
 .gc-note { margin-top: 4px; }
+.qs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.qs-bar .chip { cursor: pointer; font-family: var(--font); }
+.qs-bar .chip.active { cursor: default; }
+.qs-st { opacity: .7; font-weight: 400; }
+.qs-add { border-style: dashed; background: transparent; }
+.qs-del { font-size: 12.5px; margin-left: 4px; }
 .qc-rows { padding: 4px 0 10px; }
 .qc-rows .c-row:first-of-type { border-top: none; }
 .qc-rows .q-add { padding: 6px 0 0; }
