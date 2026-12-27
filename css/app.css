@@ -2487,6 +2487,9 @@
 .qc-m { display: inline-flex; align-items: center; gap: 5px; }
 .qc-mi { width: 46px; height: 28px; text-align: right; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-family: var(--font); font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .qc-mi:focus { outline: none; border-color: var(--ink); }
+.gc-bar { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.gc-bar .qc-m { margin-left: auto; }
+.gc-note { margin-top: 4px; }
 .qc-rows { padding: 4px 0 10px; }
 .qc-rows .c-row:first-of-type { border-top: none; }
 .qc-rows .q-add { padding: 6px 0 0; }
