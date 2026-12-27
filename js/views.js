@@ -252,7 +252,7 @@
         await A.col('settings').doc('lists').set({ products: newProds, materials: newMats }, { merge: true });
       }
       if ($('npNotify').checked) await A.notify(assigned.filter(e => e !== S.me.email), 'You were assigned to ' + client + ' — ' + products.join(' + '), ref.id, 'assigned');
-      S.projects.unshift({ id: ref.id, ...doc });
+      S.projects.unshift({ id: ref.id, ...doc }); A.syncBoard();
       A.toast('Project created');
       location.hash = '#/project/' + ref.id + ($('npQuote').checked && A.canSeeAll() ? '/quote' : '');
     } catch (e) { A.toast('Could not create: ' + e.message); $('npCreateBtn').disabled = false; $('npCreateBtn').textContent = 'Create project'; }

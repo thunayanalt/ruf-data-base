@@ -4,7 +4,7 @@
    ============================================================ */
 window.app = (() => {
   const CFG = window.RUF_CONFIG || {};
-  const APP_VERSION = '2027.01.03';
+  const APP_VERSION = '2027.01.05';
 
   // ---------- diagnostics (small ring buffer in localStorage; shown at #/diagnostics) ----------
   const T0 = performance.now();
@@ -159,8 +159,51 @@ window.app = (() => {
     Object.assign(p, patch);
     const inList = S.projects.find(x => x.id === p.id);
     if (inList && inList !== p) Object.assign(inList, patch);
+    syncBoard();
     return bg(col('projects').doc(p.id).update(patch), 'project changes');
   }
+  // ---- iPhone widget summary (admins & managers; off until someone turns it on) ----
+  // One small public-by-link record with only the client, stage, start and deadline of each open project.
+  // No money, files, notes or people ever go into it.
+  let boardToken, boardTimer = null;
+  async function loadBoardToken() {
+    if (boardToken !== undefined) return boardToken;
+    try { const d = await col('settings').doc('board').get(); boardToken = d.exists && d.data().token ? d.data().token : null; } catch (e) { console.warn('widget summary: could not read setting', e); return null; }
+    return boardToken;
+  }
+  const boardDoc = () => ({ kind: 'board', updatedAt: nowISO(), json: JSON.stringify({ at: nowISO(), projects: S.projects.filter(p => p.status !== 'done').slice(0, 40)
+    .map(p => ({ id: p.id, client: p.client || '', stage: p.stage || 0, start: p.start || null, due: p.handover || null })) }) });
+  const boardUrl = t => 'https://firestore.googleapis.com/v1/projects/' + CFG.firebase.projectId + '/databases/(default)/documents/portal/board-' + t;
+  function syncBoard() {
+    if (!canSeeAll()) return;
+    clearTimeout(boardTimer);
+    boardTimer = setTimeout(async () => { try { const t = await loadBoardToken(); if (t) await col('portal').doc('board-' + t).set(boardDoc()); } catch (e) { console.warn('widget summary: not saved', e); } }, 1500);
+  }
+  async function widgetLink() {
+    if (!canSeeAll()) return;
+    const t = await loadBoardToken();
+    const head = '<div class="drawer-head"><div class="member-name">iPhone widget</div></div><div class="drawer-body"><div style="font-size:13.5px;color:var(--muted);line-height:1.5;margin-bottom:12px;">';
+    if (!t) return openModal(head + 'Turn this on to let your iPhone widget read a small summary of the open projects: client, stage, start date and deadline. No money, files, notes or team. Anyone who has the link can read that summary, so share it only with Claude.</div></div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.closeModal()">Cancel</button><button class="btn-primary" onclick="app.widgetOn()">Turn on</button></div>');
+    const link = boardUrl(t);
+    openModal(head + 'The widget reads this link. It holds only the client, stage, start date and deadline of each open project, and updates when a manager saves a project or opens the workspace. Send it to Claude to connect your widget.</div>' +
+      '<div class="add-row"><input type="text" value="' + attr(link) + '" readonly onclick="this.select()"/><button class="btn-secondary" onclick="navigator.clipboard.writeText(\'' + attr(link) + '\'); app.toast(\'Link copied\')">Copy</button></div></div>' +
+      '<div class="drawer-foot"><button class="btn-secondary" onclick="app.widgetOff()">Turn off</button><button class="btn-primary" onclick="app.closeModal()">Done</button></div>');
+  }
+  async function widgetOn() {
+    if (!canSeeAll()) return;
+    try {
+      const a = new Uint8Array(20); crypto.getRandomValues(a); const t = Array.from(a).map(b => b.toString(16).padStart(2, '0')).join('');
+      await col('portal').doc('board-' + t).set(boardDoc()); await col('settings').doc('board').set({ token: t, by: S.me.email, at: nowISO() });
+      boardToken = t; widgetLink();
+    } catch (e) { console.warn('widget summary: could not turn on', e); toast('Could not turn it on. Check the database rules.', 5000); }
+  }
+  async function widgetOff() {
+    if (!canSeeAll() || !boardToken) return;
+    try { await col('portal').doc('board-' + boardToken).delete(); await col('settings').doc('board').delete(); boardToken = null; closeModal(); toast('Widget link turned off'); }
+    catch (e) { console.warn('widget summary: could not turn off', e); toast('Could not turn it off. Check the database rules.', 5000); }
+  }
+
   function logActivity(p, text, type) {
     const entry = { text, by: S.me.email, at: nowISO(), type: type || 'info' };
     if (S.detail.project && S.detail.project.id === p.id) S.detail.activity.unshift({ id: uid(), ...entry });
@@ -284,6 +327,8 @@ window.app = (() => {
       $('loginWrap').classList.add('hidden'); $('sidebar').classList.remove('hidden'); $('main').classList.remove('hidden');
       $('meAvatar').textContent = initials(me.name); $('meName').textContent = me.name; $('meRole').textContent = (me.job || '') + ' · ' + cap(me.role);
       $('newProjectBtn').classList.toggle('hidden', !canSeeAll());
+      const wl = $('widgetLinkBtn'); if (wl) wl.classList.toggle('hidden', !canSeeAll());
+      boardToken = undefined; syncBoard();
       const v = $('appVersion'); if (v) v.textContent = 'v' + APP_VERSION;
       if (!location.hash || location.hash === '#/') location.hash = '#/dashboard';
       loginBusy(false);
@@ -577,7 +622,7 @@ window.app = (() => {
     S, CFG, STAGES, STAGE_FULL, PHASES, PHASE_LABEL, PHASE_SHARE, MONTHS, MONTHS_LONG, DAYS_LONG, DAY_LETTERS, DEFAULT_FOLDERS, CHECKLIST_OPTIONS,
     $, esc, attr, today, d0, iso, addDays, addMonths, dayDiff, fmt, fmtLong, fmtDate, nowISO, ago, uid, weekKey, kwd, initials, memberName, firstName, pcOf, cap,
     toast, isAdmin, canSeeAll, canEditProject, myProjects,
-    col, getAll, loadAll, reloadProjects, saveProject, logActivity, notify, updateBadge, bg,
+    col, getAll, loadAll, reloadProjects, saveProject, logActivity, notify, updateBadge, bg, syncBoard, widgetLink, widgetOn, widgetOff,
     db: () => db, storage: () => storage, auth: () => auth,
     boot, signIn, createPassword, forgotPassword, signOut, render, route,
     openDrawer, closeDrawer, openModal, closeModal, confirmBox,

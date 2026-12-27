@@ -863,7 +863,22 @@
       '<datalist id="priceNames">' + (PRICES || []).filter(x => x.name).map(x => '<option value="' + attr(x.name) + '">').join('') + '</datalist>' +
       (idx.length ? C_HEAD : '') +
       '<div id="cRows">' + idx.map(k => costRow(costsOf(p)[k], k)).join('') + '</div>' +
-      '<div class="q-add" onclick="app.V.cAdd()">+ Add material</div></div>';
+      '<div class="q-add" onclick="app.V.cAdd()">+ Add material</div>' +
+      // General costs have no price of their own: the items without a cost of their own pay for them, and this margin sets those items' prices.
+      '<div class="qc-bar gc-bar' + (idx.length ? '' : ' hidden') + '"><span>General cost <b id="gcCost">0.000</b></span><span class="qc-fig">Covered by <b id="gcPays">—</b></span><span class="qc-fig">Profit <b id="gcProfit">—</b></span>' +
+      '<label class="qc-fig qc-m">Margin <input type="text" inputmode="decimal" class="qc-mi" id="gcMargin" onchange="app.V.gMargin(this.value)"' + (p.quote && p.quote.status === 'accepted' ? ' readonly' : '') + ' title="Type the margin you want and the prices of the items without their own cost are set for you"/>%</label></div>' +
+      '<div class="small gc-note' + (idx.length ? '' : ' hidden') + '">This margin sets the prices of the items that have no cost of their own. Items with their own cost keep their own margin.</div></div>';
+  }
+  const freeItems = p => (p.quote.items || []).map((it, i) => i).filter(i => !costIdx(p, itemId(p.quote.items[i])).length);
+  function gMargin(v) {                     // "I want 40% on the general costs" → sets the prices of the items that carry no cost of their own
+    const p = project(), q = p.quote, gc = costSum(p, costIdx(p, null)), m = num(v), free = freeItems(p);
+    if (gc <= 0) { A.toast('Add the general costs first'); return qCalc(); }
+    if (!(m > 0 && m < 95)) { A.toast('Margin must be between 1 and 94%'); return qCalc(); }
+    if (!free.length) { A.toast('Every item has its own cost. Add an item to carry these costs, or use the items\' own margins.', 5000); return qCalc(); }
+    const target = gc / (1 - m / 100), now = free.reduce((t, i) => t + (num(q.items[i].qty) || 1) * num(q.items[i].price), 0), inputs = document.querySelectorAll('#qRows .q-price');
+    free.forEach(i => { const it = q.items[i], qty = num(it.qty) || 1;
+      it.price = Math.round((now > 0 ? num(it.price) * target / now : target / free.length / qty) * 1000) / 1000; if (inputs[i]) inputs[i].value = it.price; });
+    qCalc(); costSaveSoon();
   }
   let costTimer = null;
   function costSaveSoon() { clearTimeout(costTimer); const p = project(); costTimer = setTimeout(() => { if (p) A.saveProject(p, { costs: costsOf(p), quote: p.quote }); }, 1200); }
@@ -966,6 +981,9 @@
     q.items.forEach(it => { const el = document.querySelector('.q-cost[data-item="' + itemId(it) + '"]'); if (!el) return; const c = costSum(p, costIdx(p, it.id)), line = num(it.qty) * num(it.price), pr = line - c;
       const ce = el.querySelector('.qc-c'); if (ce) ce.textContent = n3(c); const pe = el.querySelector('.qc-p'); pe.textContent = line > 0 && c > 0 ? n3(pr) : '—'; pe.className = 'qc-p' + (pr < 0 ? ' c-neg' : '');
       const mi = el.querySelector('.qc-mi'); if (document.activeElement !== mi) mi.value = line > 0 && c > 0 ? Math.round(pr / line * 100) : ''; });
+    if ($('gcCost')) { const gc = costSum(p, costIdx(p, null)), pays = freeItems(p).reduce((s, i) => s + num(q.items[i].qty) * num(q.items[i].price), 0), gp = pays - gc, mi = $('gcMargin');
+      $('gcCost').textContent = n3(gc); $('gcPays').textContent = pays > 0 ? n3(pays) : '—'; $('gcProfit').textContent = pays > 0 && gc > 0 ? n3(gp) : '—'; $('gcProfit').className = gp < 0 && pays > 0 ? 'c-neg' : '';
+      if (document.activeElement !== mi) mi.value = pays > 0 && gc > 0 ? Math.round(gp / pays * 100) : ''; }
     if ($('cCost')) { $('cPays').textContent = A.kwd(t.total); $('cCost').textContent = A.kwd(cost); $('cProfit').textContent = (t.total || cost) ? A.kwd(profit) : '—'; $('cProfit').className = profit < 0 ? 'c-neg' : ''; $('cMargin').textContent = t.total > 0 && cost > 0 ? Math.round(profit / t.total * 100) + '%' : '—'; }
     $('qSubtotal').textContent = A.kwd(t.sub); $('qTotal').textContent = A.kwd(t.total); $('qDepPct').textContent = q.depositPct; $('qDepositAmt').textContent = A.kwd(t.deposit); $('qBalance').textContent = A.kwd(t.total - t.deposit);
   }
@@ -1021,7 +1039,7 @@
     await syncPortal(p); A.toast('Saved'); refresh();
   }
   async function newPortalLink() { const p = project(); await A.saveProject(p, { portalToken: A.uid() + A.uid() }); await syncPortal(p); refresh(); A.toast('New link generated'); }
-  function deleteProject() { const p = project(); A.confirmBox('Delete ' + p.client + '?', 'The project, its files and history will be permanently deleted.', 'Delete', async () => { for (const x of D.files) { try { await A.storage().ref(x.path).delete(); } catch (e) { } } await A.col('projects').doc(p.id).delete(); S.projects = S.projects.filter(x => x.id !== p.id); D.project = null; location.hash = '#/projects'; A.toast('Deleted'); }, true); }
+  function deleteProject() { const p = project(); A.confirmBox('Delete ' + p.client + '?', 'The project, its files and history will be permanently deleted.', 'Delete', async () => { for (const x of D.files) { try { await A.storage().ref(x.path).delete(); } catch (e) { } } await A.col('projects').doc(p.id).delete(); S.projects = S.projects.filter(x => x.id !== p.id); A.syncBoard(); D.project = null; location.hash = '#/projects'; A.toast('Deleted'); }, true); }
   async function reopenProject() { const p = project(); await A.saveProject(p, { status: 'active', stage: 3, completedAt: null }); await A.logActivity(p, 'Project reopened', 'stage'); refresh(); }
 
   // ============================================================
@@ -1140,7 +1158,7 @@
   }
 
   Object.assign(A.V, { iSet, pSet, pAdd, pRemove, iSave, iSend, iUnsend, iPrint, iCalc });
-  Object.assign(A.V, { cToggle, qMargin, cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
+  Object.assign(A.V, { cToggle, qMargin, gMargin, cSet, cName, cAdd, cRemove, cKeep, priceList, plSet, plAdd, plDel, plSave, useListPrices, startUpload, askApproval, cancelAsk, approveFile, changesModal, askChanges, renameModal, renameFile, gotoFile, approveFromNotif, openDetail, refresh, nextStage, waitingModal, setWaiting, openFolder, closeFolder, startNewFolder, cancelNewFolder, createFolder, deleteFolder, uploadFiles, deleteFile, setFileStatus, toggleShare, openFile, closeFile, addComment, deleteComment, publishFile, videoFailed, fvUpgrade, downloadFile, moveFileModal, moveFile,
     createChecklist, clEdit, clChoice, clAddSection, clRemoveSection, clDeadline, saveChecklist, sendChecklist, confirmChecklist, cancelChecklist, applyResponse, dismissResponse, decideChange, phaseChanged, toggleGroup, renderProjectGantt,
     qSet, qValid, qItem, qAdd, qRemove, qCalc, qSave, qSend, qNewVersion, qPrint, saveSettings, newPortalLink, deleteProject, reopenProject, syncPortal, portalLink });
 })();
