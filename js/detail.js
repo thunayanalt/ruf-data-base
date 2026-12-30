@@ -1079,14 +1079,19 @@
     if (newly.length) await A.notify(newly, 'You were assigned to ' + p.client, p.id, 'assigned');
     await syncPortal(p); A.toast('Saved'); refresh();
   }
-  async function newPortalLink() { const p = project(); await A.saveProject(p, { portalToken: A.uid() + A.uid() }); await syncPortal(p); refresh(); A.toast('New link generated'); }
+  async function newPortalLink() { const p = project(), old = p.portalToken; await A.saveProject(p, { portalToken: A.linkCode() }); if (old && old !== p.portalToken) A.bg(A.col('portal').doc(old).delete(), 'old client link'); await syncPortal(p); refresh(); A.toast('New link generated'); }
   function deleteProject() { const p = project(); A.confirmBox('Delete ' + p.client + '?', 'The project, its files and history will be permanently deleted.', 'Delete', async () => { for (const x of D.files) { try { await A.storage().ref(x.path).delete(); } catch (e) { } } await A.col('projects').doc(p.id).delete(); S.projects = S.projects.filter(x => x.id !== p.id); A.syncBoard(); D.project = null; location.hash = '#/projects'; A.toast('Deleted'); }, true); }
   async function reopenProject() { const p = project(); await A.saveProject(p, { status: 'active', stage: 3, completedAt: null }); await A.logActivity(p, 'Project reopened', 'stage'); refresh(); }
 
   // ============================================================
   //  CLIENT PORTAL SYNC
   // ============================================================
-  function portalLink(p) { const base = A.publicUrl().replace(/index\.html$/, ''); return base + (base.endsWith('/') ? '' : '/') + 'client.html?t=' + p.portalToken; }
+  function portalLink(p) {
+    const base = A.publicUrl().replace(/index\.html$/, ''), root = base + (base.endsWith('/') ? '' : '/'), t = String(p.portalToken || '');
+    // name in front, code behind: projects.ruf-partners.com/dala-al-shaya-k7f2p9x3qm (the code alone decides which page opens)
+    if (/^[a-z0-9]+$/i.test(t) && /^https?:$/.test(location.protocol)) return root + (A.linkName(p.client) || A.linkName((p.products || [])[0]) || 'project') + '-' + t;
+    return root + 'client.html?t=' + encodeURIComponent(t);
+  }
   function syncPortal(p) {
     if (!p.portalToken) return Promise.resolve();
     const pqOf = x => x && x.status !== 'draft' ? { number: x.number, version: x.version, status: x.status, validUntil: x.validUntil, duration: x.duration, items: x.items, discount: x.discount, depositPct: x.depositPct, balanceTerms: x.balanceTerms, included: x.included, excluded: x.excluded, note: x.note || '', terms: x.terms == null ? null : x.terms, warranty: x.warranty || '', warrantyElec: x.warrantyElec || '', totals: qTotals(x) } : null;

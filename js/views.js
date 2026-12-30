@@ -239,7 +239,7 @@
       assigned, start, handover, stage: 0, status: 'active', waiting: null, waitingSince: null,
       folders: $('npFolders').checked ? A.DEFAULT_FOLDERS.slice() : [],
       phases: defaultPhases(start, handover), checklist: null, quote: null,
-      portalToken: A.uid() + A.uid(), createdAt: now, updatedAt: now, createdBy: S.me.email,
+      portalToken: A.linkCode(), createdAt: now, updatedAt: now, createdBy: S.me.email,
       lastActivity: 'Project created', lastActivityAt: now,
     };
     try {

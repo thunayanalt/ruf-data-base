@@ -4,7 +4,7 @@
    ============================================================ */
 window.app = (() => {
   const CFG = window.RUF_CONFIG || {};
-  const APP_VERSION = '2027.01.06';
+  const APP_VERSION = '2027.01.07';
 
   // ---------- diagnostics (small ring buffer in localStorage; shown at #/diagnostics) ----------
   const T0 = performance.now();
@@ -86,6 +86,10 @@ window.app = (() => {
     return fmtLong(isoStr.slice(0, 10));
   }
   function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  // client link code: 10 random characters (no look-alike letters), made with the browser's secure generator
+  function linkCode() { const abc = 'abcdefghjkmnpqrstuvwxyz23456789', a = new Uint32Array(10); crypto.getRandomValues(a); return Array.from(a, n => abc[n % abc.length]).join(''); }
+  // name part of a client link: "Dala Al-Shaya" -> "dala-al-shaya" (English letters and numbers only)
+  function linkName(s) { return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, ''); }
   function weekKey(d) { const s = addDays(d, -d.getDay()); return iso(s); }
   function kwd(n) { return (Number(n) || 0).toLocaleString('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' KWD'; }
   function initials(name) { return (name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
@@ -630,6 +634,6 @@ window.app = (() => {
     stageTrack, stagePill, tglRow, tgl, tglValues, addToggle, segSet, segVal, segPick,
     dueCheckups, markCheckup, markRead, markAllRead,
     registerViews, V,
-    publicUrl, gcal, dlog, APP_VERSION,
+    publicUrl, gcal, dlog, APP_VERSION, linkCode, linkName,
   };
 })();
