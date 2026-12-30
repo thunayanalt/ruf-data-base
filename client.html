@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F4EF">
-<link rel="stylesheet" href="css/app.css?v=2027.01.06">
+<link rel="stylesheet" href="css/app.css?v=2027.01.07">
 <style>
   body { display: block; background: var(--bg); }
   .cp { max-width: 860px; margin: 0 auto; padding: 22px 18px 70px; }
@@ -186,12 +186,13 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="js/config.js?v=2027.01.06"></script>
-  <script src="js/docs.js?v=2027.01.06"></script>
+  <script src="js/config.js?v=2027.01.07"></script>
+  <script src="js/docs.js?v=2027.01.07"></script>
   <script>
   (() => {
     const CFG = window.RUF_CONFIG; firebase.initializeApp(CFG.firebase); const db = firebase.firestore();
-    const token = new URLSearchParams(location.search).get('t');
+    // the link is either .../client.html?t=CODE (older links) or .../client-name-CODE (the name is only for looks)
+    const token = new URLSearchParams(location.search).get('t') || (() => { let seg = ''; try { seg = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || ''); } catch (e) { } if (!seg || /\.html?$/i.test(seg)) return null; const c = seg.split('-').pop(); return /^[a-z0-9]{8,40}$/i.test(c) ? c : null; })();
     const $ = id => document.getElementById(id);
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
